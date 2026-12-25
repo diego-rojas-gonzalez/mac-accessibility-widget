@@ -1,11 +1,11 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")"
-A=TrackpadVisual.app
-mkdir -p $A/Contents/MacOS $A/Contents/Resources
-cp ../icon/icon.icns $A/Contents/Resources/
-cp -R es.lproj $A/Contents/Resources/
-cat > $A/Contents/Info.plist <<'P'
+A="Mac Accessibility Widget.app"
+mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
+cp ../icon/icon.icns "$A/Contents/Resources/"
+cp -R es.lproj "$A/Contents/Resources/"
+cat > "$A/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -21,5 +21,5 @@ cat > $A/Contents/Info.plist <<'P'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 P
-swiftc -O -swift-version 5 -target arm64-apple-macos14.0 main.swift -o $A/Contents/MacOS/TrackpadVisual
-codesign --force --sign - $A
+swiftc -O -swift-version 5 -target arm64-apple-macos14.0 main.swift -o "$A/Contents/MacOS/TrackpadVisual"
+codesign --force --sign - "$A"

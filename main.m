@@ -358,7 +358,7 @@ static void iconPreview(const char *path) {
 }
 - (void)visual {
     NSURL *u = [NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent
-        URLByAppendingPathComponent:@"visual/TrackpadVisual.app"];
+        URLByAppendingPathComponent:@"visual/Mac Accessibility Widget.app"];
     [NSWorkspace.sharedWorkspace openApplicationAtURL:u configuration:NSWorkspaceOpenConfiguration.configuration
         completionHandler:^(NSRunningApplication *a, NSError *e) {
             if (e) dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; [[NSAlert alertWithError:e] runModal]; });

@@ -11,11 +11,10 @@ for (pt, x) in [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1)
     func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double) -> NSBezierPath {
         NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
     }
-    NSGradient(starting: NSColor(srgbRed: 0.16, green: 0.45, blue: 0.95, alpha: 1),
-               ending: NSColor(srgbRed: 0.35, green: 0.70, blue: 1, alpha: 1))!.draw(in: box(100, 100, 824, 824, 185), angle: 90)
-    NSColor(white: 0.62, alpha: 1).set(); box(222, 285, 580, 440, 60).fill()
-    NSGradient(starting: NSColor(white: 0.90, alpha: 1), ending: .white)!.draw(in: box(222, 330, 580, 420, 60), angle: 90)
-    NSColor.systemOrange.set(); box(432, 298, 160, 20, 10).fill()
+    NSGradient(starting: NSColor(srgbRed: 0.09, green: 0.09, blue: 0.11, alpha: 1),
+               ending: NSColor(srgbRed: 0.18, green: 0.19, blue: 0.22, alpha: 1))!.draw(in: box(100, 100, 824, 824, 185), angle: 90)
+    NSColor.white.set(); box(236, 306, 552, 412, 68).fill()
+    NSColor(srgbRed: 1, green: 0.57, blue: 0.19, alpha: 1).set(); box(427, 354, 170, 36, 18).fill()
     NSGraphicsContext.restoreGraphicsState()
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(set)/icon_\(pt)x\(pt)\(x == 2 ? "@2x" : "").png"))
 }
