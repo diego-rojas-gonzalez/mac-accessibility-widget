@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="gifs/en/1-either-way-round.gif" width="760" alt="The same finger gesture moves the cursor the same way with the USB port away from you or towards you">
+<img src="gifs/en.gif" width="800" alt="Tour of the app in seven parts: the trackpad works either way round, the problem without the app, switching sides with one click, moving and dragging, scrolling, gestures, and arranging monitors">
 
 # Mac Accessibility Widget
 
@@ -14,43 +14,13 @@ macOS 14+ · Apple Silicon · English and Spanish
 
 Turn a Magic Trackpad 180°, so that the USB port faces you, and macOS moves everything backwards. This app fixes that: one click tells it which way round the trackpad sits, and the cursor follows your finger again.
 
-<img src="gifs/en/2-without-the-app.gif" width="640" alt="Without the app, the cursor moves the opposite way to the finger">
-
 ## Features
 
-### Switch sides with one click
-
-Click the drawing of the trackpad to change between *Inverted* (USB towards you) and *Normal*. Only the external Magic Trackpad changes: the built-in trackpad and mice are left alone.
-
-<img src="gifs/en/3-rotate.gif" width="640" alt="Clicking the drawing rotates the trackpad between Normal and Inverted">
-
-### Move and drag
-
-The window shows your fingers and the direction you are moving in, and checks that the cursor really follows you.
-
-<img src="gifs/en/4-move-and-drag.gif" width="640" alt="One finger moves the cursor and drags a window">
-
-### Scroll
-
-<img src="gifs/en/5-scroll.gif" width="640" alt="Two fingers scroll a page up and down">
-
-### Gestures with 3 and 4 fingers
-
-Mission Control, App Exposé and switching desktops follow your swipe.
-
-<img src="gifs/en/6-gestures.gif" width="640" alt="Three fingers open Mission Control, switch desktop and open App Exposé">
-
-### Arrange your monitors
-
-Drag them on the map, or press the button to cycle through the layouts. Your own arrangement is kept as *Default* while the app is open.
-
-<img src="gifs/en/7-monitors.gif" width="640" alt="Monitors being arranged with the layout button and by dragging">
-
-<sub>The GIFs are illustrated animations. [See the full tour](gifs/en/0-full.gif) (4.6 MB).</sub>
-
-### Only what you need
-
-Click the title of a section to fold it: the window remembers how you left it. The trackpad section only appears while a Magic Trackpad is connected.
+- **Switch sides with one click.** Click the drawing of the trackpad to change between *Inverted* (USB towards you) and *Normal*. Only the external Magic Trackpad changes: the built-in trackpad and mice are left alone.
+- **Everything follows your fingers.** Moving, dragging, scrolling, and the 3- and 4-finger gestures: Mission Control, App Exposé and switching desktops.
+- **See that it works.** The window shows your fingers and the direction you are moving in, and checks that the cursor really follows you.
+- **Arrange your monitors.** Drag them on the map, or press the button to cycle through the layouts. Your own arrangement is kept as *Default* while the app is open.
+- **Only what you need.** Click the title of a section to fold it: the window remembers how you left it. The trackpad section only appears while a Magic Trackpad is connected.
 
 ## Install
 
