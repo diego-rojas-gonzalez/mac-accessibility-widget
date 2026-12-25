@@ -61,8 +61,8 @@ enum Touches {
 enum Dir: Int, CaseIterable {
     case right, upRight, up, upLeft, left, downLeft, down, downRight
     var angle: Double { Double(rawValue) * .pi / 4 }
-    var name: String { ["la derecha", "arriba a la derecha", "arriba", "arriba a la izquierda", "la izquierda",
-                        "abajo a la izquierda", "abajo", "abajo a la derecha"][rawValue] }
+    var name: String { ["right", "up and right", "up", "up and left", "left",
+                        "down and left", "down", "down and right"][rawValue] }
     var icon: String { ["arrow.right", "arrow.up.right", "arrow.up", "arrow.up.left", "arrow.left",
                         "arrow.down.left", "arrow.down", "arrow.down.right"][rawValue] }
     static func from(_ x: Double, _ y: Double) -> Dir {
@@ -206,9 +206,9 @@ enum Layout: CaseIterable, Identifiable {
     case below, left, right
     var id: Self { self }
     var title: String { switch self {
-        case .below: "Pequeño debajo"
-        case .left: "Pequeño a la izquierda"
-        case .right: "Pequeño a la derecha" } }
+        case .below: "Small one below"
+        case .left: "Small one left"
+        case .right: "Small one right" } }
 
     func apply(to list: [Monitor]) -> [Monitor] {
         var out = list.sorted { ($0.size, $0.id) < ($1.size, $1.id) }
@@ -344,11 +344,11 @@ final class Monitors: ObservableObject {
     private func move(_ to: [Monitor]) -> Bool {
         var c: CGDisplayConfigRef?
         error = nil
-        guard CGBeginDisplayConfiguration(&c) == .success else { error = "macOS no permite cambiar los monitores ahora."; return false }
+        guard CGBeginDisplayConfiguration(&c) == .success else { error = "macOS cannot change the monitors right now."; return false }
         for m in to where CGConfigureDisplayOrigin(c, m.id, Int32(m.frame.minX), Int32(m.frame.minY)) != .success {
-            CGCancelDisplayConfiguration(c); error = "No se pudo mover \(m.name)."; return false
+            CGCancelDisplayConfiguration(c); error = "Could not move \(m.name)."; return false
         }
-        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = "macOS rechazó la disposición."; return false }
+        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = "macOS rejected the arrangement."; return false }
         withAnimation(.easeInOut(duration: 0.3)) { list = to }
         return true
     }
@@ -424,7 +424,7 @@ struct MonitorEditor: View {
                     held = nil; offset = .zero
                     if moved { d.drop(m.id, at: p) } else { d.touch() }
                 })
-            .help("Arrastra para cambiar el orden")
+            .help("Drag to change the arrangement")
     }
 }
 
@@ -432,9 +432,9 @@ struct MonitorsView: View {
     @ObservedObject var d: Monitors
     var body: some View {
         VStack(spacing: 8) {
-            HStack { Text("Monitores").font(.headline); Spacer() }
+            HStack { Text("Monitors").font(.headline); Spacer() }
             if d.list.count < 2 {
-                Label("Conecta otro monitor para poder ordenarlos", systemImage: "display.2")
+                Label("Connect another monitor to arrange them", systemImage: "display.2")
                     .font(.callout).foregroundStyle(.secondary).frame(height: 60)
             } else {
                 HStack(spacing: 12) {
@@ -452,7 +452,7 @@ struct MonitorsView: View {
                                 .padding(.vertical, 5).frame(maxWidth: .infinity)
                                 .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                                 .id(p.title).transition(.opacity)
-                                Text("Clic: \(p.title)").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                                Text("Click: \(p.title)").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
                         .padding(8).frame(width: 140).frame(maxHeight: .infinity)
@@ -461,8 +461,8 @@ struct MonitorsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Haz clic para pasar al siguiente formato")
-                    .accessibilityLabel(Text("Formato: \(d.layout?.title ?? "Default"). Pulsa para cambiar."))
+                    .help("Click for the next layout")
+                    .accessibilityLabel(Text("Layout: \(d.layout?.title ?? "Default"). Press to change."))
                 }
                 .frame(height: 170)
             }
@@ -569,21 +569,21 @@ struct ContentView: View {
 
     var action: String {
         guard let d = m.live, !m.fingers.isEmpty else { return "—" }
-        if m.pressed { return "Arrastrar" }
-        if m.fingers.count == 1 { return "Mover el cursor" }
+        if m.pressed { return "Drag" }
+        if m.fingers.count == 1 { return "Move cursor" }
         if m.fingers.count == 2 { return "Scroll" }
-        if d.rawValue % 2 == 1 { return "Sin gesto en diagonal" }
-        return d == .up ? "Mission Control" : d == .down ? "Exposé de la app" : "Cambiar de escritorio"
+        if d.rawValue % 2 == 1 { return "No diagonal gesture" }
+        return d == .up ? "Mission Control" : d == .down ? "App Exposé" : "Switch desktop"
     }
 
     var status: (String, Color, String) {
-        if !m.connected { return ("circle.dotted", .secondary, "Buscando el Magic Trackpad…") }
-        if !m.engineOn { return ("xmark.circle.fill", .red, "La utilidad que invierte el cursor está cerrada.") }
+        if !m.connected { return ("circle.dotted", .secondary, "Looking for the Magic Trackpad…") }
+        if !m.engineOn { return ("xmark.circle.fill", .red, "The utility that inverts the cursor is not running.") }
         if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
-            ? "El cursor va al revés. Renueva el permiso: quita TrackpadInvertido con “−” y agrégala con “+”."
-            : "El cursor va al revés. Si tienes el USB hacia ti, haz clic en el trackpad.") }
-        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Funciona: el cursor sigue a tu dedo.") }
-        return ("hand.point.up.left", .secondary, "Mueve un dedo en el Magic Trackpad para comprobarlo.")
+            ? "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”."
+            : "The cursor is reversed. If the USB port faces you, click the trackpad.") }
+        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Working: the cursor follows your finger.") }
+        return ("hand.point.up.left", .secondary, "Move a finger on the Magic Trackpad to check it.")
     }
 
     func change() { guard m.connected else { return }; withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
@@ -602,12 +602,12 @@ struct ContentView: View {
             MonitorsView(d: d)
             Divider()
             HStack { Text("Magic Trackpad").font(.headline); Spacer() }
-            Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (!m.connected ? "Sin Magic Trackpad" : m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
+            Text(m.live.map { "Moving \($0.name)" } ?? (!m.connected ? "No Magic Trackpad" : m.rotated ? "Inverted" : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
-                    Label("Haz clic en el trackpad para girarlo", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
+                    Label("Click the trackpad to rotate it", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
                 } else if m.connected {
-                    Text(m.rotated ? "Invertido: USB hacia ti" : "Normal: USB hacia el fondo").foregroundStyle(.secondary)
+                    Text(m.rotated ? "Inverted: USB towards you" : "Normal: USB away from you").foregroundStyle(.secondary)
                 }
             }
             .font(.callout).frame(height: 20)
@@ -618,24 +618,24 @@ struct ContentView: View {
                     if !m.connected {
                         VStack(spacing: 8) {
                             Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 34))
-                            Text("Conecta tu Magic Trackpad").font(.headline)
-                            Text("Enciéndelo o conéctalo por USB").font(.callout).foregroundStyle(.secondary)
+                            Text("Connect your Magic Trackpad").font(.headline)
+                            Text("Turn it on or connect it by USB").font(.callout).foregroundStyle(.secondary)
                         }
                         .offset(y: -28)
                     }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
-                .help("Haz clic para cambiar a \(m.rotated ? "Normal" : "Invertido")")
+                .help("Click to switch to \(m.rotated ? "Normal" : "Inverted")")
                 .accessibilityElement()
-                .accessibilityLabel(Text("Trackpad en posición \(m.rotated ? "invertida" : "normal"). Pulsa para cambiar."))
+                .accessibilityLabel(Text("Trackpad position: \(m.rotated ? "inverted" : "normal"). Press to change."))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { change() }
                 .disabled(!m.connected)
             HStack {
-                datum("Dirección", m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
-                datum("Dedos", m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
-                datum("Acción", action)
+                datum("Direction", m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
+                datum("Fingers", m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
+                datum("Action", action)
             }
             .opacity(m.connected ? 1 : 0.3)
             let s = status
@@ -643,8 +643,8 @@ struct ContentView: View {
                 Image(systemName: s.0).foregroundStyle(s.1)
                 Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if !m.connected { EmptyView() }
-                else if !m.engineOn { Button("Abrir") { m.launchEngine(tries: 0) } }
-                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button("Abrir Accesibilidad") { m.openAccessibility() } }
+                else if !m.engineOn { Button("Open") { m.launchEngine(tries: 0) } }
+                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button("Open Accessibility") { m.openAccessibility() } }
             }
             .frame(height: 40)
         }
@@ -657,7 +657,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
-        sub.addItem(withTitle: "Salir de Mac Accessibility Widget", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sub.addItem(withTitle: "Quit Mac Accessibility Widget", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Mac Accessibility Widget"
@@ -710,9 +710,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     precondition(Monitors.next(after: nil, hasCustom: true) == .below && Monitors.next(after: .right, hasCustom: true) == nil)
     precondition(Monitors.next(after: .right, hasCustom: false) == .below)
     let demo = Monitors(); demo.list = Layout.below.apply(to: [mac, big]); demo.layout = .below
-    precondition(demo.upcoming().map(\.title) == ["Pequeño a la izquierda", "Pequeño a la derecha"])
+    precondition(demo.upcoming().map(\.title) == ["Small one left", "Small one right"])
     demo.touch()
-    precondition(demo.upcoming().map(\.title) == ["Pequeño a la izquierda", "Pequeño a la derecha"])
+    precondition(demo.upcoming().map(\.title) == ["Small one left", "Small one right"])
     demo.list = [mac, Monitor(id: 2, name: "B", frame: CGRect(x: -466, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)]
     demo.touch(); precondition(demo.upcoming().count == 3)
     let third = Monitor(id: 3, name: "C", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), inches: 24, main: false)
