@@ -193,7 +193,271 @@ final class Model: ObservableObject {
     }
 }
 
+struct Monitor: Identifiable, Equatable {
+    let id: CGDirectDisplayID
+    var name: String
+    var frame: CGRect
+    var inches: Double
+    var main: Bool
+    var size: Double { inches > 0 ? inches : hypot(frame.width, frame.height) / 100 }
+}
+
+enum Layout: CaseIterable, Identifiable {
+    case below, left, right
+    var id: Self { self }
+    var title: String { switch self {
+        case .below: "Pequeño debajo"
+        case .left: "Pequeño a la izquierda"
+        case .right: "Pequeño a la derecha" } }
+
+    func apply(to list: [Monitor]) -> [Monitor] {
+        var out = list.sorted { ($0.size, $0.id) < ($1.size, $1.id) }
+        if self != .left { out.reverse() }
+        var at = 0.0
+        let widest = out.map(\.frame.width).max() ?? 0
+        for i in out.indices {
+            let f = out[i].frame
+            if self == .below {
+                out[i].frame.origin = CGPoint(x: ((widest - f.width) / 2).rounded(), y: at); at += f.height
+            } else {
+                out[i].frame.origin = CGPoint(x: at, y: -f.height); at += f.width
+            }
+        }
+        return anchored(out)
+    }
+}
+
+func anchored(_ list: [Monitor]) -> [Monitor] {
+    guard let o = list.first(where: \.main)?.frame.origin else { return list }
+    return list.map { m in var m = m; m.frame = m.frame.offsetBy(dx: -o.x, dy: -o.y); return m }
+}
+
+func snapped(_ id: CGDirectDisplayID, to drop: CGPoint, in list: [Monitor]) -> CGRect? {
+    guard let me = list.first(where: { $0.id == id })?.frame else { return nil }
+    let others = list.filter { $0.id != id }.map(\.frame)
+    func slide(_ v: Double, _ len: Double, _ lo: Double, _ hi: Double) -> Double {
+        let marks = [lo, hi - len, ((lo + hi - len) / 2).rounded()]
+        if let m = marks.min(by: { abs($0 - v) < abs($1 - v) }), abs(m - v) < 90 { return m }
+        return min(max(v, lo - len + 100), hi - 100).rounded()
+    }
+    var best: (CGRect, CGFloat)?
+    for o in others {
+        let y = slide(drop.y, me.height, o.minY, o.maxY), x = slide(drop.x, me.width, o.minX, o.maxX)
+        for q in [CGPoint(x: o.maxX, y: y), CGPoint(x: o.minX - me.width, y: y),
+                  CGPoint(x: x, y: o.maxY), CGPoint(x: x, y: o.minY - me.height)] {
+            let f = CGRect(origin: q, size: me.size)
+            if others.contains(where: { let c = $0.intersection(f); return !c.isNull && c.width > 0 && c.height > 0 }) { continue }
+            let dist = hypot(q.x - drop.x, q.y - drop.y)
+            if dist < (best?.1 ?? .infinity) { best = (f, dist) }
+        }
+    }
+    return best?.0
+}
+
+struct Preview: Equatable { var layout: Layout?; var list: [Monitor]; var title: String { layout?.title ?? "Default" } }
+
 func windowVisible() -> Bool { NSApp.windows.contains { $0.occlusionState.contains(.visible) && $0.canBecomeKey } }
+
+final class Monitors: ObservableObject {
+    static let shared = Monitors()
+    @Published var list: [Monitor] = []
+    @Published var layout: Layout?
+    @Published var error: String?
+    private var custom: [Monitor]?
+
+    func start() {
+        refresh()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                               queue: .main) { [weak self] _ in self?.refresh() }
+    }
+
+    func upcoming() -> [Preview] {
+        var out: [Preview] = [], l = layout
+        for _ in 0...Layout.allCases.count {
+            l = Self.next(after: l, hasCustom: custom != nil)
+            if l == layout { break }
+            if let to = l?.apply(to: list) ?? custom, !Self.same(to, list) { out.append(Preview(layout: l, list: to)) }
+        }
+        return out
+    }
+
+    func refresh() {
+        let now: [Monitor] = NSScreen.screens.compactMap { s in
+            guard let id = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
+            let mm = CGDisplayScreenSize(id)
+            return Monitor(id: id, name: CGDisplayIsBuiltin(id) != 0 ? "MacBook" : s.localizedName, frame: CGDisplayBounds(id),
+                           inches: hypot(mm.width, mm.height) / 25.4, main: CGDisplayIsMain(id) != 0)
+        }
+        if Set(now.map(\.id)) != Set(list.map(\.id)) {
+            custom = nil
+            layout = Layout.allCases.first { Self.same($0.apply(to: now), now) }
+        } else if let l = layout, !Self.same(l.apply(to: now), now) {
+            layout = nil
+        }
+        withAnimation { list = now }
+        if layout == nil { custom = now }
+    }
+
+    static func same(_ a: [Monitor], _ b: [Monitor]) -> Bool {
+        let at = Dictionary(uniqueKeysWithValues: a.map { ($0.id, $0.frame.origin) })
+        return b.allSatisfy { m in at[m.id].map { hypot($0.x - m.frame.minX, $0.y - m.frame.minY) < 3 } ?? false }
+    }
+
+    static func next(after l: Layout?, hasCustom: Bool) -> Layout? {
+        guard let l else { return Layout.allCases.first }
+        let i = Layout.allCases.firstIndex(of: l)! + 1
+        return i < Layout.allCases.count ? Layout.allCases[i] : hasCustom ? nil : Layout.allCases.first
+    }
+    func cycle() {
+        if let n = upcoming().first, move(n.list) { layout = n.layout }
+    }
+
+    func touch() { layout = nil; custom = list }
+
+    func drop(_ id: CGDirectDisplayID, at p: CGPoint) {
+        guard let f = snapped(id, to: p, in: list) else { return }
+        let to = anchored(list.map { m in var m = m; if m.id == id { m.frame = f }; return m })
+        if move(to) { layout = nil; custom = to }
+    }
+
+    private func move(_ to: [Monitor]) -> Bool {
+        var c: CGDisplayConfigRef?
+        error = nil
+        guard CGBeginDisplayConfiguration(&c) == .success else { error = "macOS no permite cambiar los monitores ahora."; return false }
+        for m in to where CGConfigureDisplayOrigin(c, m.id, Int32(m.frame.minX), Int32(m.frame.minY)) != .success {
+            CGCancelDisplayConfiguration(c); error = "No se pudo mover \(m.name)."; return false
+        }
+        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = "macOS rechazó la disposición."; return false }
+        withAnimation(.easeInOut(duration: 0.3)) { list = to }
+        return true
+    }
+}
+
+struct MapScale {
+    let all: CGRect, k: CGFloat, size: CGSize
+    init(_ list: [Monitor], _ size: CGSize, fill: CGFloat) {
+        all = list.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        self.size = size
+        k = all.isNull ? 1 : fill * min(size.width / all.width, size.height / all.height)
+    }
+    func center(_ f: CGRect) -> CGPoint {
+        CGPoint(x: (f.midX - all.midX) * k + size.width / 2, y: (f.midY - all.midY) * k + size.height / 2)
+    }
+    func box(_ f: CGRect) -> CGSize { CGSize(width: max(f.width * k - 2, 1), height: max(f.height * k - 2, 1)) }
+}
+
+struct MonitorMap: View {
+    var list: [Monitor]
+    var body: some View {
+        GeometryReader { g in
+            let s = MapScale(list, g.size, fill: 1)
+            ForEach(list) { m in
+                let b = s.box(m.frame)
+                MonitorBox(m: m, names: false).frame(width: b.width, height: b.height).position(s.center(m.frame))
+            }
+        }
+    }
+}
+
+struct MonitorEditor: View {
+    @ObservedObject var d: Monitors
+    @State private var held: CGDirectDisplayID?
+    @State private var offset = CGSize.zero
+
+    func target(_ m: Monitor, _ k: CGFloat) -> CGPoint {
+        CGPoint(x: m.frame.minX + offset.width / k, y: m.frame.minY + offset.height / k)
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let s = MapScale(d.list, g.size, fill: 0.66)
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08))
+                if let m = d.list.first(where: { $0.id == held }), let f = snapped(m.id, to: target(m, s.k), in: d.list) {
+                    let b = s.box(f)
+                    RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .frame(width: b.width, height: b.height).position(s.center(f))
+                }
+                ForEach(d.list) { m in box(m, s) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    func box(_ m: Monitor, _ s: MapScale) -> some View {
+        let b = s.box(m.frame), c = s.center(m.frame), on = held == m.id
+        return MonitorBox(m: m, names: true)
+            .frame(width: b.width, height: b.height)
+            .contentShape(Rectangle())
+            .shadow(color: .black.opacity(on ? 0.35 : 0), radius: 6)
+            .opacity(on ? 0.85 : 1)
+            .position(x: c.x + (on ? offset.width : 0), y: c.y + (on ? offset.height : 0))
+            .zIndex(on ? 1 : 0)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { v in
+                    guard hypot(v.translation.width, v.translation.height) > 3 || held != nil else { return }
+                    held = m.id; offset = v.translation
+                }
+                .onEnded { _ in
+                    let p = target(m, s.k), moved = held != nil
+                    held = nil; offset = .zero
+                    if moved { d.drop(m.id, at: p) } else { d.touch() }
+                })
+            .help("Arrastra para cambiar el orden")
+    }
+}
+
+struct MonitorsView: View {
+    @ObservedObject var d: Monitors
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack { Text("Monitores").font(.headline); Spacer() }
+            if d.list.count < 2 {
+                Label("Conecta otro monitor para poder ordenarlos", systemImage: "display.2")
+                    .font(.callout).foregroundStyle(.secondary).frame(height: 60)
+            } else {
+                HStack(spacing: 12) {
+                    MonitorEditor(d: d)
+                    Button { d.cycle() } label: {
+                        VStack(spacing: 8) {
+                            MonitorMap(list: d.list).frame(width: 96, height: 72)
+                            Text(d.layout?.title ?? "Default").font(.callout.bold()).multilineTextAlignment(.center).frame(height: 34)
+                        }
+                        .padding(8).frame(width: 140).frame(maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Haz clic para pasar al siguiente formato")
+                    .accessibilityLabel(Text("Formato: \(d.layout?.title ?? "Default"). Pulsa para cambiar."))
+                }
+                .frame(height: 170)
+            }
+            if let e = d.error { Text(e).font(.callout).foregroundStyle(.red) }
+        }
+    }
+}
+
+struct MonitorBox: View {
+    var m: Monitor
+    var names: Bool
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: names ? 5 : 2)
+        let color: Color = m.main ? .accentColor : .gray
+        ZStack {
+            shape.fill(color.opacity(0.28))
+            shape.strokeBorder(color, lineWidth: names ? 1.5 : 1)
+            if names {
+                VStack(spacing: 0) {
+                    Text(m.name).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                    if m.inches > 0 { Text("\(Int(m.inches.rounded()))″").font(.caption2).foregroundStyle(.secondary) }
+                }
+                .padding(2)
+            }
+        }
+    }
+}
 
 struct PadView: View, Animatable {
     var angle: Double
@@ -269,6 +533,7 @@ struct PadView: View, Animatable {
 
 struct ContentView: View {
     @ObservedObject var m: Model
+    @ObservedObject var d: Monitors
 
     var action: String {
         guard let d = m.live, !m.fingers.isEmpty else { return "—" }
@@ -302,6 +567,9 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            MonitorsView(d: d)
+            Divider()
+            HStack { Text("Magic Trackpad").font(.headline); Spacer() }
             Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (!m.connected ? "Sin Magic Trackpad" : m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
@@ -361,10 +629,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
         item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Trackpad Visual"
-        window.contentViewController = NSHostingController(rootView: ContentView(m: Model.shared))
+        window.contentViewController = NSHostingController(rootView: ContentView(m: Model.shared, d: Monitors.shared))
         window.acceptsMouseMovedEvents = true
         window.center(); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        Monitors.shared.start()
         Model.shared.start()
     }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -374,13 +643,18 @@ final class Delegate: NSObject, NSApplicationDelegate {
 }
 
 @MainActor func snapshot(_ dirPath: String) {
+    let mac = Monitor(id: 1, name: "MacBook", frame: CGRect(x: 0, y: 0, width: 1512, height: 982), inches: 14.1, main: true)
+    let big = Monitor(id: 2, name: "Mi 30 HFCW", frame: CGRect(x: -524, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)
     let cases: [(String, Bool, Dir?, [Finger])] = [
         ("normal", false, nil, []), ("ayuda", true, nil, []), ("sin", true, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
+        let d = Monitors()
+        d.list = name == "sin" ? [mac] : [mac, big]
+        d.layout = name == "invertido" || name == "ayuda" ? .below : nil
         let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "sin"
         if name == "ayuda" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
-        let r = ImageRenderer(content: ContentView(m: m).background(Color(nsColor: .windowBackgroundColor)))
+        let r = ImageRenderer(content: ContentView(m: m, d: d).background(Color(nsColor: .windowBackgroundColor)))
         r.scale = 1
         if let c = r.cgImage, let d = NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:]) {
             try? d.write(to: URL(fileURLWithPath: dirPath + "/\(name).png"))
@@ -390,6 +664,30 @@ final class Delegate: NSObject, NSApplicationDelegate {
     precondition(Dir.from(1, 1) == .upRight && Dir.from(-1, 0) == .left && Dir.from(0, -1) == .down && Dir.from(-1, -0.01) == .left)
     var a = 0.0, b = 0.0
     for _ in 0..<5 { a = Model.update(a, finger: 0.05, cursor: 30); b = Model.update(b, finger: 0.05, cursor: -30) }
+    func at(_ l: Layout, _ list: [Monitor]) -> [CGDirectDisplayID: CGRect] {
+        Dictionary(uniqueKeysWithValues: l.apply(to: list).map { ($0.id, $0.frame) })
+    }
+    precondition(at(.below, [mac, big])[2]!.origin == CGPoint(x: -524, y: -1080))
+    precondition(at(.left, [mac, big])[2]!.origin == CGPoint(x: 1512, y: -98))
+    precondition(at(.right, [mac, big])[2]!.origin == CGPoint(x: -2560, y: -98))
+    precondition(snapped(2, to: CGPoint(x: 1600, y: -120), in: [mac, big])!.origin == CGPoint(x: 1512, y: -98))
+    precondition(snapped(2, to: CGPoint(x: 1600, y: -60), in: [mac, big])!.origin == CGPoint(x: 1512, y: -49))
+    precondition(snapped(2, to: CGPoint(x: -480, y: -900), in: [mac, big])!.origin == CGPoint(x: -524, y: -1080))
+    precondition(!snapped(2, to: CGPoint(x: 10, y: 10), in: [mac, big])!.insetBy(dx: 1, dy: 1).intersects(mac.frame))
+    precondition(Monitors.next(after: nil, hasCustom: true) == .below && Monitors.next(after: .right, hasCustom: true) == nil)
+    precondition(Monitors.next(after: .right, hasCustom: false) == .below)
+    let demo = Monitors(); demo.list = Layout.below.apply(to: [mac, big]); demo.layout = .below
+    precondition(demo.upcoming().map(\.title) == ["Pequeño a la izquierda", "Pequeño a la derecha"])
+    demo.touch()
+    precondition(demo.upcoming().map(\.title) == ["Pequeño a la izquierda", "Pequeño a la derecha"])
+    demo.list = [mac, Monitor(id: 2, name: "B", frame: CGRect(x: -466, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)]
+    demo.touch(); precondition(demo.upcoming().count == 3)
+    let third = Monitor(id: 3, name: "C", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), inches: 24, main: false)
+    for l in Layout.allCases {
+        let f = Array(at(l, [mac, big, third]).values)
+        precondition(at(l, [mac, big, third])[1]!.origin == .zero)
+        for i in f.indices { for j in f.indices where i < j { precondition(f[i].intersection(f[j]).width * f[i].intersection(f[j]).height == 0) } }
+    }
     precondition(a > 0.5 && b < -0.5 && Model.update(0.3, finger: 0.05, cursor: 0) == 0.3)
     print("dibujos y comprobaciones ok")
 }
