@@ -85,7 +85,7 @@ Before sending a change, build both apps and run their tests. The first one need
 ```
 
 ```bash
-mkdir -p /tmp/snapshots && ./visual/TrackpadVisual.app/Contents/MacOS/TrackpadVisual --snapshot /tmp/snapshots
+mkdir -p /tmp/snapshots && "./visual/Mac Accessibility Widget.app/Contents/MacOS/TrackpadVisual" --snapshot /tmp/snapshots
 ```
 
 To add a language, copy both `es.lproj` folders, translate them, add the new one to the `cp` line and to `CFBundleLocalizations` in each `build.sh`, and add it to `Language` in `visual/main.swift`.

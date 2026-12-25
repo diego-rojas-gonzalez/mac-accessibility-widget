@@ -85,7 +85,7 @@ Antes de enviar un cambio, compila las dos apps y corre sus pruebas. La primera 
 ```
 
 ```bash
-mkdir -p /tmp/snapshots && ./visual/TrackpadVisual.app/Contents/MacOS/TrackpadVisual --snapshot /tmp/snapshots
+mkdir -p /tmp/snapshots && "./visual/Mac Accessibility Widget.app/Contents/MacOS/TrackpadVisual" --snapshot /tmp/snapshots
 ```
 
 Para agregar un idioma, copia las dos carpetas `es.lproj`, tradúcelas, añade el nuevo a la línea `cp` y a `CFBundleLocalizations` en cada `build.sh`, y agrégalo a `Language` en `visual/main.swift`.
