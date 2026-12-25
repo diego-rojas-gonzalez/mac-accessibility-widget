@@ -109,7 +109,7 @@ static int listenToPads(BOOL again) {
         reg(d, m ? (void *)onMagic : (void *)onOther); start(d, 0); added++;
     }
     CFRelease(a);
-    if (added) NSLog(@"trackpads nuevos: %d, Magic Trackpad: %d", added, magic);
+    if (added) NSLog(@"new trackpads: %d, Magic Trackpad: %d", added, magic);
     return magic;
 }
 
@@ -245,8 +245,8 @@ static void iconPreview(const char *path) {
 @implementation App
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
-    [u registerDefaults:@{@"invertido": @YES}];
-    gInverted = [u boolForKey:@"invertido"];
+    [u registerDefaults:@{@"inverted": @YES}];
+    gInverted = [u boolForKey:@"inverted"];
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     self.item.button.image = trackpadIcon();
     self.item.button.target = self;
@@ -259,8 +259,8 @@ static void iconPreview(const char *path) {
         int sum = gUsed[0] + gUsed[1];
         if (sum == last) return;
         last = sum;
-        [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"evento: sin identificar %d, otro %d, magic %d | invertidos %d, sin tocar %d",
-            gSeen[0], gSeen[1], gSeen[2], gUsed[1], gUsed[0]] forKey:@"diagnostico"];
+        [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"events: unidentified %d, other %d, magic %d | inverted %d, untouched %d",
+            gSeen[0], gSeen[1], gSeen[2], gUsed[1], gUsed[0]] forKey:@"diagnostics"];
     }];
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { listenToPads(YES); }];
@@ -318,7 +318,7 @@ static void iconPreview(const char *path) {
 
 static int selfTest(void) {
     int bad = 0;
-#define CHECK(c) do { BOOL ok = (c); printf("%s  %s\n", ok ? "ok   " : "FALLO", #c); bad += !ok; } while (0)
+#define CHECK(c) do { BOOL ok = (c); printf("%s  %s\n", ok ? "ok   " : "FAIL ", #c); bad += !ok; } while (0)
     CGEventRef e = CGEventCreate(NULL);
     CGEventSetType(e, (CGEventType)kGestureEvent);
     CGEventSetIntegerValueField(e, kGestureType, kDockSwipe);
@@ -364,7 +364,7 @@ static int selfTest(void) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1 && !strcmp(argv[1], "--test")) return selfTest();
-        if (argc > 2 && !strcmp(argv[1], "--icono")) { iconPreview(argv[2]); return 0; }
+        if (argc > 2 && !strcmp(argv[1], "--icon")) { iconPreview(argv[2]); return 0; }
         App *d = [App new];
         NSApplication.sharedApplication.delegate = d;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];

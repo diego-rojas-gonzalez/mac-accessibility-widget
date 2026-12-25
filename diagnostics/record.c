@@ -6,7 +6,7 @@
 static double now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9; }
 static int cmp(const void *a, const void *b) { double x = *(double *)a - *(double *)b; return (x > 0) - (x < 0); }
 int main(int c, char **v) {
-    if (c < 2) return fprintf(stderr, "uso: registrar salida.csv [segundos]\n"), 1;
+    if (c < 2) return fprintf(stderr, "usage: record output.csv [seconds]\n"), 1;
     double lim = c > 2 ? atof(v[2]) : 20, t0 = now(), pt = 0;
     FILE *f = fopen(v[1], "w"); if (!f) return perror(v[1]), 1;
     static double step[100000]; int n = 0, zig = 0; long reads = 0; double worst = 0;
@@ -26,6 +26,6 @@ int main(int c, char **v) {
         p0 = p; d0 = d; pt = t;
     }
     fclose(f); qsort(step, n, sizeof *step, cmp);
-    printf("lecturas/s %.0f | pasos %d | saltos de ida y vuelta %d (max %.1f px) | tamano del paso: medio %.1f, p90 %.1f, max %.1f px\n",
+    printf("reads/s %.0f | steps %d | back-and-forth jumps %d (max %.1f px) | step size: median %.1f, p90 %.1f, max %.1f px\n",
            reads / (now() - t0), n, zig, worst, n ? step[n / 2] : 0, n ? step[n * 9 / 10] : 0, n ? step[n - 1] : 0);
 }

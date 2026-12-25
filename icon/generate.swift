@@ -1,5 +1,5 @@
 import AppKit
-let set = "icono.iconset"
+let set = "icon.iconset"
 try! FileManager.default.createDirectory(atPath: set, withIntermediateDirectories: true)
 for (pt, x) in [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)] {
     let n = pt * x

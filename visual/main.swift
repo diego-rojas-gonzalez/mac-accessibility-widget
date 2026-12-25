@@ -73,7 +73,7 @@ enum Dir: Int, CaseIterable {
 
 final class Model: ObservableObject {
     static let shared = Model()
-    static let engineID = "local.trackpadinvertido"
+    static let engineID = "local.trackpadinverter"
     @Published var rotated = true
     @Published var live: Dir?
     @Published var tilt = 0.0
@@ -93,7 +93,7 @@ final class Model: ObservableObject {
 
     func load() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        rotated = CFPreferencesCopyAppValue("invertido" as CFString, Self.engineID as CFString) as? Bool ?? true
+        rotated = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
     }
 
     func start() {
@@ -114,7 +114,7 @@ final class Model: ObservableObject {
                 fingers = []; live = nil; hinting = false; lastUse = CACurrentMediaTime(); resetScores()
             }
         }
-        if touches != saved { saved = touches; UserDefaults.standard.set("lecturas \(touches), dedos \(fingers.count), hacia \(live?.name ?? "ninguna")", forKey: "medicion") }
+        if touches != saved { saved = touches; UserDefaults.standard.set("readings \(touches), fingers \(fingers.count), direction \(live?.name ?? "none")", forKey: "measurement") }
         let now = CACurrentMediaTime()
         if connected, now - lastUse > 8, now - lastHint > 20, windowVisible() { hint() }
         if live != nil, CACurrentMediaTime() - lastMove > 1.2 { live = nil }
@@ -170,7 +170,7 @@ final class Model: ObservableObject {
     func toggle() {
         used(); tilt = 0
         rotated.toggle()
-        CFPreferencesSetAppValue("invertido" as CFString, rotated as CFBoolean, Self.engineID as CFString)
+        CFPreferencesSetAppValue("inverted" as CFString, rotated as CFBoolean, Self.engineID as CFString)
         CFPreferencesAppSynchronize(Self.engineID as CFString)
         resetScores()
         engines.forEach { $0.terminate() }
@@ -183,7 +183,7 @@ final class Model: ObservableObject {
             return
         }
         let url = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("TrackpadInvertido.app")
+            .appendingPathComponent("TrackpadInverter.app")
         let c = NSWorkspace.OpenConfiguration(); c.activates = false
         NSWorkspace.shared.openApplication(at: url, configuration: c)
     }
@@ -678,14 +678,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let mac = Monitor(id: 1, name: "MacBook", frame: CGRect(x: 0, y: 0, width: 1512, height: 982), inches: 14.1, main: true)
     let big = Monitor(id: 2, name: "Mi 30 HFCW", frame: CGRect(x: -524, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)
     let cases: [(String, Bool, Dir?, [Finger])] = [
-        ("normal", false, nil, []), ("ayuda", true, nil, []), ("sin", true, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+        ("normal", false, nil, []), ("hint", true, nil, []), ("disconnected", true, nil, []), ("inverted", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
         let d = Monitors()
-        d.list = name == "sin" ? [mac] : [mac, big]
-        d.layout = name == "invertido" || name == "ayuda" ? .below : nil
-        if name == "ayuda" { d.peek = d.upcoming().first }
-        let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "sin"
-        if name == "ayuda" { m.hinting = true; m.tilt = 28 }
+        d.list = name == "disconnected" ? [mac] : [mac, big]
+        d.layout = name == "inverted" || name == "hint" ? .below : nil
+        if name == "hint" { d.peek = d.upcoming().first }
+        let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "disconnected"
+        if name == "hint" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
         let r = ImageRenderer(content: ContentView(m: m, d: d).background(Color(nsColor: .windowBackgroundColor)))
         r.scale = 1
@@ -722,7 +722,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         for i in f.indices { for j in f.indices where i < j { precondition(f[i].intersection(f[j]).width * f[i].intersection(f[j]).height == 0) } }
     }
     precondition(a > 0.5 && b < -0.5 && Model.update(0.3, finger: 0.05, cursor: 0) == 0.3)
-    print("dibujos y comprobaciones ok")
+    print("snapshots and checks ok")
 }
 
 let app = NSApplication.shared
@@ -730,7 +730,7 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
     MainActor.assumeIsolated { snapshot(CommandLine.arguments[2]) }
 } else if CommandLine.arguments.last == "--probe" {
     let m = Model(); m.load()
-    print("trackpads externos: \(Touches.scan()), invertido: \(m.rotated), motor abierto: \(!m.engines.isEmpty)")
+    print("external trackpads: \(Touches.scan()), inverted: \(m.rotated), engine running: \(!m.engines.isEmpty)")
 } else {
     let delegate = Delegate()
     app.delegate = delegate
