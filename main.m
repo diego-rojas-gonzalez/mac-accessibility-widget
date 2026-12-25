@@ -85,11 +85,14 @@ static int onMagic(void *d, Touch *t, int n, double ts, int f) { touched(&gMagic
 static int onOther(void *d, Touch *t, int n, double ts, int f) { touched(&gOther, t, n); return 0; }
 
 // The Magic Trackpad can rotate its own surface by 180 degrees. It then reports every touch already
-// turned, so macOS never moves the cursor the wrong way. Older models that refuse use the event tap.
+// turned, so macOS never moves the cursor the wrong way. Models that keep refusing use the event tap.
 enum { kOrientationReport = 0xDC, kUpright = 0, kTurned = 2 };
 static _Atomic BOOL gNeedsTap = NO;
 static NSMutableDictionary *gPads;
 static BOOL gTesting; // the tests must not turn a trackpad that is in use
+// A trackpad that is waking up or reconnecting may not answer yet, so one failure means nothing.
+enum { kTriesBeforeTap = 10 };
+static int gTries;
 
 static dispatch_queue_t padQueue(void) {
     static dispatch_queue_t q; static dispatch_once_t once;
@@ -104,24 +107,35 @@ static BOOL orient(const void *d, int to, BOOL verify) {
     uint8_t b[64] = { 0xff }; int n = 0;
     return !get(d, kOrientationReport, b, sizeof b, &n) && n > 0 && b[0] == to;
 }
+static BOOL (*gOrient)(const void *, int, BOOL) = orient;
 static void publish(BOOL turned) {
     [NSUserDefaults.standardUserDefaults setBool:turned forKey:@"turned"];
+    [NSUserDefaults.standardUserDefaults setBool:gNeedsTap forKey:@"needsAccessibility"];
 }
+static void orientPads(void);
+static void retryLater(double seconds) {
+    if (gTesting) return;
+    static int latest; int mine = ++latest;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), padQueue(), ^{ if (mine == latest) orientPads(); });
+}
+// Runs on padQueue.
 static void orientPads(void) {
-    if (!gInverted) {
-        for (id d in gPads.allValues) orient((__bridge const void *)d, kUpright, NO);
-        publish(NO);
-        return;
+    BOOL all = gInverted;
+    if (gInverted) for (id d in gPads.allValues) all = all && gOrient((__bridge const void *)d, kTurned, YES);
+    if (!all) for (id d in gPads.allValues) gOrient((__bridge const void *)d, kUpright, NO);
+    if (all || !gInverted) { gTries = 0; gNeedsTap = NO; }
+    else {
+        if (gTries < kTriesBeforeTap) gTries++;
+        gNeedsTap = gTries >= kTriesBeforeTap;
+        retryLater(gNeedsTap ? 30 : 1);
     }
-    BOOL all = !gNeedsTap;
-    for (id d in gPads.allValues) all = all && orient((__bridge const void *)d, kTurned, YES);
-    if (!all) for (id d in gPads.allValues) orient((__bridge const void *)d, kUpright, NO);
-    gNeedsTap = !all;
     publish(all && gPads.count);
 }
+static void usePads(NSMutableDictionary *pads) { gPads = pads; gTries = 0; gNeedsTap = NO; orientPads(); }
 
 static int listenToPads(BOOL again) {
     static NSMutableSet *known; if (!known || again) known = [NSMutableSet new];
+    static NSSet *used;
     void *h = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW);
     if (!h) return 0;
     CFArrayRef (*list)(void) = dlsym(h, "MTDeviceCreateList");
@@ -146,7 +160,9 @@ static int listenToPads(BOOL again) {
         reg(d, m ? (void *)onMagic : (void *)onOther); start(d, 0); added++;
     }
     CFRelease(a);
-    if ((added || again) && !gTesting) dispatch_async(padQueue(), ^{ gPads = pads; gNeedsTap = NO; orientPads(); });
+    // Also when one disconnects: a trackpad that is off must not count as one that refuses.
+    NSSet *ids = [NSSet setWithArray:pads.allKeys];
+    if ((again || ![ids isEqual:used]) && !gTesting) { used = ids; dispatch_async(padQueue(), ^{ usePads(pads); }); }
     if (added) NSLog(@"new trackpads: %d, Magic Trackpad: %d", added, magic);
     return magic;
 }
@@ -374,6 +390,9 @@ static void iconPreview(const char *path) {
 }
 @end
 
+static int gAnswersAfter;
+static BOOL fakeOrient(const void *d, int to, BOOL verify) { return to != kTurned || gAnswersAfter-- <= 0; }
+
 static int selfTest(void) {
     gTesting = YES;
     int bad = 0;
@@ -414,6 +433,24 @@ static int selfTest(void) {
     CHECK(decide(-1, 10, 9.9, 1, 9.9, 0) == 1);
     CHECK(decide(0, 10, 9.9, 1, 0, 0) == 0);
     CHECK(listenToPads(NO) == 1);
+    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryWithValuesForKeys:@[@"turned", @"needsAccessibility"]];
+    gOrient = fakeOrient; gInverted = YES;
+    gAnswersAfter = 3; usePads([@{@1: NSObject.new} mutableCopy]);
+    CHECK(!gNeedsTap); // still waking up
+    for (int i = 0; i < 3; i++) orientPads();
+    CHECK(!gNeedsTap && gTries == 0); // it answered
+    gAnswersAfter = 1000; for (int i = 0; i < kTriesBeforeTap - 1; i++) orientPads();
+    CHECK(!gNeedsTap);
+    orientPads();
+    CHECK(gNeedsTap); // it keeps refusing
+    gAnswersAfter = 0; orientPads();
+    CHECK(!gNeedsTap); // and it can recover
+    gAnswersAfter = 1000; usePads([NSMutableDictionary new]);
+    CHECK(!gNeedsTap); // no trackpad, nothing to ask for
+    for (NSString *k in saved) {
+        if (saved[k] == NSNull.null) [NSUserDefaults.standardUserDefaults removeObjectForKey:k];
+        else [NSUserDefaults.standardUserDefaults setObject:saved[k] forKey:k];
+    }
     CGPoint o = { 100, 100 };
     CHECK(target(o, 10, 5).x == 90 && target(o, 10, 5).y == 95);
     e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 30, -20);

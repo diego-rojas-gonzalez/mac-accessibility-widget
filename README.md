@@ -37,7 +37,7 @@ You need macOS 14 or later, a Mac with Apple Silicon and the Xcode command line 
 2. Click the menu bar icon to open the window. Right-click it to quit.
 
 > [!NOTE]
-> The Magic Trackpad with USB-C needs no permission. If a model cannot turn its own surface, the app asks for **Accessibility** in System Settings > Privacy & Security, and the menu bar icon stays dimmed until you turn it on. In that case, remove the app with “−” and add it again every time you rebuild it.
+> The Magic Trackpad with USB-C needs no permission. If a model cannot turn its own surface after several tries, the app asks for **Accessibility** in System Settings > Privacy & Security, and the menu bar icon stays dimmed until you turn it on. In that case, remove the app with “−” and add it again every time you rebuild it.
 
 ## How it works
 

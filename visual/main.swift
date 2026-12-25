@@ -91,6 +91,8 @@ final class Model: ObservableObject {
     @Published var rotated = true
     @Published private(set) var language = Language.current
     private var turned = false
+    /// The trackpad cannot turn its own surface, so the engine corrects the cursor and needs the permission.
+    @Published var needsAccessibility = false
     @Published var live: Dir?
     @Published var tilt = 0.0
     @Published var hinting = false
@@ -110,10 +112,17 @@ final class Model: ObservableObject {
     func load() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
         rotated = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
-        turned = CFPreferencesCopyAppValue("turned" as CFString, Self.engineID as CFString) as? Bool ?? false
+        readEngine()
         let code = CFPreferencesCopyAppValue("language" as CFString, Self.engineID as CFString) as? String
         Language.current = code.flatMap(Language.init(rawValue:)) ?? .en
         language = Language.current
+    }
+
+    private func readEngine() {
+        func flag(_ key: String) -> Bool { CFPreferencesCopyAppValue(key as CFString, Self.engineID as CFString) as? Bool ?? false }
+        turned = flag("turned")
+        let n = flag("needsAccessibility")
+        if n != needsAccessibility { needsAccessibility = n }
     }
 
     func setLanguage(_ l: Language) {
@@ -132,7 +141,7 @@ final class Model: ObservableObject {
 
     private func tick() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        turned = CFPreferencesCopyAppValue("turned" as CFString, Self.engineID as CFString) as? Bool ?? false
+        readEngine()
         let on = !engines.isEmpty
         if on != engineOn { engineOn = on; resetScores() }
         ticks += 1
@@ -207,6 +216,10 @@ final class Model: ObservableObject {
         rotated.toggle()
         CFPreferencesSetAppValue("inverted" as CFString, rotated as CFBoolean, Self.engineID as CFString)
         CFPreferencesAppSynchronize(Self.engineID as CFString)
+        restartEngine()
+    }
+
+    func restartEngine() {
         resetScores()
         engines.forEach { $0.terminate() }
         launchEngine(tries: 20)
@@ -642,11 +655,15 @@ struct ContentView: View {
         return d == .up ? "Mission Control" : d == .down ? tr("App Exposé") : tr("Switch desktop")
     }
 
+    var reversed: Bool { m.scoreX < -0.5 && m.scoreY < -0.5 }
+
     var status: (String, Color, String) {
         if !m.engineOn { return ("xmark.circle.fill", .red, tr("The utility that inverts the cursor is not running.")) }
-        if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
+        if reversed { return ("exclamationmark.triangle.fill", .red, !m.rotated
+            ? tr("The cursor is reversed. If the USB port faces you, click the trackpad.")
+            : m.needsAccessibility
             ? tr("The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”.")
-            : tr("The cursor is reversed. If the USB port faces you, click the trackpad.")) }
+            : tr("The cursor is reversed: the trackpad did not turn. No permission is needed.")) }
         if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, tr("Working: the cursor follows your finger.")) }
         return ("hand.point.up.left", .secondary, tr("Move a finger on the Magic Trackpad to check it."))
     }
@@ -705,7 +722,10 @@ struct ContentView: View {
                 Image(systemName: s.0).foregroundStyle(s.1)
                 Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if !m.engineOn { Button(tr("Open")) { m.launchEngine(tries: 0) } }
-                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button(tr("Open Accessibility")) { m.openAccessibility() } }
+                else if m.rotated && reversed {
+                    if m.needsAccessibility { Button(tr("Open Accessibility")) { m.openAccessibility() } }
+                    else { Button(tr("Try again")) { m.restartEngine() } }
+                }
             }
             .frame(height: 40)
         }
@@ -759,7 +779,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let mac = Monitor(id: 1, name: "MacBook", frame: CGRect(x: 0, y: 0, width: 1512, height: 982), inches: 14.1, main: true)
     let big = Monitor(id: 2, name: "Mi 30 HFCW", frame: CGRect(x: -524, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)
     let cases: [(String, Bool, Dir?, [Finger])] = [
-        ("normal", false, nil, []), ("hint", true, nil, []), ("disconnected", true, nil, []), ("collapsed", true, nil, []), ("inverted", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+        ("normal", false, nil, []), ("hint", true, nil, []), ("disconnected", true, nil, []), ("collapsed", true, nil, []), ("reversed", true, nil, []), ("inverted", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
         // Overrides what the user left folded, without saving anything.
         UserDefaults.standard.setVolatileDomain(["showMonitors": name != "collapsed", "showTrackpad": name != "collapsed"],
@@ -771,6 +791,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "disconnected"
         if name == "hint" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
+        if name == "reversed" { m.scoreX = -1; m.scoreY = -1 }
         let r = ImageRenderer(content: ContentView(m: m, d: d).background(Color(nsColor: .windowBackgroundColor)))
         r.scale = 1
         if let c = r.cgImage, let d = NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:]) {
