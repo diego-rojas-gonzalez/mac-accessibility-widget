@@ -60,18 +60,23 @@ Necesitas macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de l
    ./build.sh && ./visual/build.sh && open TrackpadInverter.app
    ```
 
-2. Activa `TrackpadInverter.app` en Ajustes del Sistema > Privacidad y seguridad > **Accesibilidad**. El icono de la barra se ve atenuado hasta que tiene el permiso.
-3. Haz clic en el icono de la barra para abrir la ventana. Con clic derecho puedes salir.
+2. Haz clic en el icono de la barra para abrir la ventana. Con clic derecho puedes salir.
 
 > [!NOTE]
-> Cada vez que recompiles TrackpadInverter, quítala de Accesibilidad con «−» y vuelve a agregarla: macOS la trata como una app nueva. Recompilar solo la ventana no afecta al permiso.
+> El Magic Trackpad con USB-C no necesita ningún permiso. Si un modelo no puede girar su propia superficie, la app pide el de **Accesibilidad** en Ajustes del Sistema > Privacidad y seguridad, y el icono de la barra se ve atenuado hasta que lo activas. En ese caso, quítala con «−» y vuelve a agregarla cada vez que la recompiles.
+
+## Cómo funciona
+
+La app le pide al Magic Trackpad que gire su propia superficie 180°. El trackpad entrega entonces cada toque ya girado, así que el cursor va hacia el lado correcto desde el principio, sin saltos. Al salir de la app, el trackpad vuelve a la normalidad.
+
+Si un modelo no lo admite, la app corrige cada movimiento después de que macOS lo hace. También funciona, pero en trazos largos y rápidos puede verse un segundo cursor, y el scroll hacia los lados no se invierte.
 
 ## Qué invierte
 
 | | Invertido | Normal |
 |---|---|---|
 | Mover y arrastrar | Los dos ejes | Como en macOS |
-| Scroll | Solo arriba y abajo | Como en macOS |
+| Scroll | Los dos ejes | Como en macOS |
 | Gestos de 3 y 4 dedos | Los dos ejes | Como en macOS |
 
 ## Idioma
@@ -80,12 +85,12 @@ Las apps siguen el idioma de macOS. Para elegir otro en una sola app, agrégala 
 
 ## Privacidad
 
-El permiso de Accesibilidad sirve para corregir los movimientos del puntero. La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido y una línea con contadores de diagnóstico.
+La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido y unas pocas líneas de diagnóstico.
 
 ## Limitaciones
 
-- Usa funciones de macOS no documentadas por Apple para reconocer el trackpad, leer los dedos e invertir los gestos. Una actualización del sistema podría romperlas.
-- En movimientos largos y rápidos puede verse un segundo cursor. `diagnostics/record.c` sirve para investigarlo.
+- Usa funciones de macOS no documentadas por Apple para reconocer el trackpad, leer los dedos y girar su superficie. Una actualización del sistema podría romperlas.
+- Solo se ha probado con el Magic Trackpad USB-C por Bluetooth.
 - No se abre sola al iniciar sesión.
 
 ## Colaborar
@@ -97,7 +102,7 @@ Los issues y pull requests son bienvenidos. Ayuda mucho saber cómo funciona en 
 | `main.m` | **TrackpadInverter**, la app de la barra que invierte los movimientos |
 | `visual/main.swift` | **Mac Accessibility Widget**, la ventana |
 | `es.lproj`, `visual/es.lproj` | Traducciones al español; el inglés está en el código |
-| `diagnostics/record.c` | Grabador de la posición del cursor |
+| `diagnostics/record.c` | Grabador de la posición del cursor, para buscar saltos |
 
 Antes de enviar un cambio, compila las dos apps y corre sus pruebas. La primera necesita un Magic Trackpad conectado:
 
