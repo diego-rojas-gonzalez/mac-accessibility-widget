@@ -148,17 +148,40 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
 }
 
 static NSImage *trackpadIcon(void) {
-    NSImage *i = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:NO drawingHandler:^BOOL(NSRect r) {
-        NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(1.75, 3.25, 14.5, 11.5) xRadius:2.5 yRadius:2.5];
-        p.lineWidth = 1.5;
-        [NSColor.blackColor set];
-        [p stroke];
-        NSRectFill(NSMakeRect(6.5, 5.5, 5, 1.5));
+    NSImage *i = [NSImage imageWithSize:NSMakeSize(22, 18) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        NSString *a = [NSAppearance.currentDrawingAppearance bestMatchFromAppearancesWithNames:
+            @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+        BOOL dark = [a isEqualToString:NSAppearanceNameDarkAqua];
+        NSColor *body = dark ? NSColor.whiteColor : NSColor.blackColor;
+        NSColor *edge = dark ? NSColor.blackColor : NSColor.whiteColor;
+        [edge set];
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(1, 1.5, 20, 15) xRadius:4 yRadius:4] fill];
+        [body set];
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(2, 2.5, 18, 13) xRadius:3 yRadius:3] fill];
+        [edge set];
+        NSRectFill(NSMakeRect(3.5, 5.5, 15, 1));
+        NSRectFill(NSMakeRect(8.5, 3.5, 5, 1));
         return YES;
     }];
-    i.template = YES;
     i.accessibilityDescription = @"Trackpad";
     return i;
+}
+
+static void iconPreview(const char *path) {
+    NSImage *sheet = [NSImage imageWithSize:NSMakeSize(600, 200) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        NSArray *bg = @[[NSColor colorWithWhite:0.13 alpha:1], [NSColor colorWithWhite:0.93 alpha:1], NSColor.systemTealColor];
+        NSArray *ap = @[NSAppearanceNameDarkAqua, NSAppearanceNameAqua, NSAppearanceNameDarkAqua];
+        for (int k = 0; k < 3; k++) {
+            [(NSColor *)bg[k] set]; NSRectFill(NSMakeRect(k * 200, 0, 200, 200));
+            [[NSAppearance appearanceNamed:ap[k]] performAsCurrentDrawingAppearance:^{
+                [trackpadIcon() drawInRect:NSMakeRect(k * 200 + 34, 70, 132, 108)];
+                [trackpadIcon() drawInRect:NSMakeRect(k * 200 + 89, 25, 22, 18)];
+            }];
+        }
+        return YES;
+    }];
+    NSBitmapImageRep *b = [NSBitmapImageRep imageRepWithData:sheet.TIFFRepresentation];
+    [[b representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(path) atomically:YES];
 }
 
 @interface App : NSObject <NSApplicationDelegate, NSMenuDelegate>
@@ -169,7 +192,7 @@ static NSImage *trackpadIcon(void) {
     NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
     [u registerDefaults:@{@"invertido": @YES}];
     gInverted = [u boolForKey:@"invertido"];
-    self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     self.item.button.image = trackpadIcon();
     self.item.menu = [NSMenu new];
     self.item.menu.delegate = self;
@@ -267,6 +290,7 @@ static int selfTest(void) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1 && !strcmp(argv[1], "--test")) return selfTest();
+        if (argc > 2 && !strcmp(argv[1], "--icono")) { iconPreview(argv[2]); return 0; }
         App *d = [App new];
         NSApplication.sharedApplication.delegate = d;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
