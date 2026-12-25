@@ -463,11 +463,42 @@ struct MonitorEditor: View {
     }
 }
 
+/// A section of the window that folds when its title is clicked. It remembers how it was left.
+struct Fold<Content: View>: View {
+    var title: String
+    @AppStorage var open: Bool
+    @ViewBuilder var content: () -> Content
+
+    init(_ title: String, key: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        _open = AppStorage(wrappedValue: true, key)
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+                    Text(title).font(.headline)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? tr("Click to collapse") : tr("Click to expand"))
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(Text(open ? tr("Expanded") : tr("Collapsed")))
+            if open { content() }
+        }
+    }
+}
+
 struct MonitorsView: View {
     @ObservedObject var d: Monitors
     var body: some View {
         VStack(spacing: 8) {
-            HStack { Text(tr("Monitors")).font(.headline); Spacer() }
             if d.list.count < 2 {
                 Label(tr("Connect another monitor to arrange them"), systemImage: "display.2")
                     .font(.callout).foregroundStyle(.secondary).frame(height: 60)
@@ -612,7 +643,6 @@ struct ContentView: View {
     }
 
     var status: (String, Color, String) {
-        if !m.connected { return ("circle.dotted", .secondary, tr("Looking for the Magic Trackpad…")) }
         if !m.engineOn { return ("xmark.circle.fill", .red, tr("The utility that inverts the cursor is not running.")) }
         if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
             ? tr("The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”.")
@@ -621,7 +651,7 @@ struct ContentView: View {
         return ("hand.point.up.left", .secondary, tr("Move a finger on the Magic Trackpad to check it."))
     }
 
-    func change() { guard m.connected else { return }; withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
+    func change() { withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
 
     func datum(_ name: String, _ value: String) -> some View {
         VStack(spacing: 2) {
@@ -634,31 +664,30 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            MonitorsView(d: d)
-            Divider()
-            HStack { Text("Magic Trackpad").font(.headline); Spacer() }
-            Text(m.live.map { tr("Moving %@", $0.name) } ?? (!m.connected ? tr("No Magic Trackpad") : m.rotated ? tr("Inverted") : "Normal")).font(.title2.bold())
+            Fold(tr("Monitors"), key: "showMonitors") { MonitorsView(d: d) }
+            if m.connected {
+                Divider()
+                Fold("Magic Trackpad", key: "showTrackpad") { trackpad }
+            }
+        }
+        .frame(width: 500)
+        .padding(20)
+        .id(m.language)
+    }
+
+    var trackpad: some View {
+        VStack(spacing: 10) {
+            Text(m.live.map { tr("Moving %@", $0.name) } ?? (m.rotated ? tr("Inverted") : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
                     Label(tr("Click the trackpad to rotate it"), systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
-                } else if m.connected {
+                } else {
                     Text(m.rotated ? tr("Inverted: USB towards you") : tr("Normal: USB away from you")).foregroundStyle(.secondary)
                 }
             }
             .font(.callout).frame(height: 20)
             PadView(angle: (m.rotated ? 180 : 0) + m.tilt, dir: m.live, fingers: m.fingers)
                 .frame(width: 460, height: 350)
-                .saturation(m.connected ? 1 : 0).opacity(m.connected ? 1 : 0.12)
-                .overlay {
-                    if !m.connected {
-                        VStack(spacing: 8) {
-                            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 34))
-                            Text(tr("Connect your Magic Trackpad")).font(.headline)
-                            Text(tr("Turn it on or connect it by USB")).font(.callout).foregroundStyle(.secondary)
-                        }
-                        .offset(y: -28)
-                    }
-                }
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
                 .help(tr("Click to switch to %@", m.rotated ? "Normal" : tr("Inverted")))
@@ -666,26 +695,20 @@ struct ContentView: View {
                 .accessibilityLabel(Text(tr("Trackpad position: %@. Press to change.", m.rotated ? tr("inverted") : "normal")))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { change() }
-                .disabled(!m.connected)
             HStack {
                 datum(tr("Direction"), m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
                 datum(tr("Fingers"), m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
                 datum(tr("Action"), action)
             }
-            .opacity(m.connected ? 1 : 0.3)
             let s = status
             HStack(spacing: 8) {
                 Image(systemName: s.0).foregroundStyle(s.1)
                 Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
-                if !m.connected { EmptyView() }
-                else if !m.engineOn { Button(tr("Open")) { m.launchEngine(tries: 0) } }
+                if !m.engineOn { Button(tr("Open")) { m.launchEngine(tries: 0) } }
                 else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button(tr("Open Accessibility")) { m.openAccessibility() } }
             }
             .frame(height: 40)
         }
-        .frame(width: 500)
-        .padding(20)
-        .id(m.language)
     }
 }
 
@@ -707,6 +730,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         Model.shared.load()
         buildMenu()
+        Monitors.shared.start()
+        Model.shared.start()
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Mac Accessibility Widget"
         window.contentViewController = NSHostingController(rootView: ContentView(m: Model.shared, d: Monitors.shared))
@@ -718,8 +743,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
         window.addTitlebarAccessoryViewController(bar)
         window.center(); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        Monitors.shared.start()
-        Model.shared.start()
     }
     private func buildMenu() {
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
@@ -736,8 +759,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let mac = Monitor(id: 1, name: "MacBook", frame: CGRect(x: 0, y: 0, width: 1512, height: 982), inches: 14.1, main: true)
     let big = Monitor(id: 2, name: "Mi 30 HFCW", frame: CGRect(x: -524, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)
     let cases: [(String, Bool, Dir?, [Finger])] = [
-        ("normal", false, nil, []), ("hint", true, nil, []), ("disconnected", true, nil, []), ("inverted", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+        ("normal", false, nil, []), ("hint", true, nil, []), ("disconnected", true, nil, []), ("collapsed", true, nil, []), ("inverted", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
+        // Overrides what the user left folded, without saving anything.
+        UserDefaults.standard.setVolatileDomain(["showMonitors": name != "collapsed", "showTrackpad": name != "collapsed"],
+                                                forName: UserDefaults.argumentDomain)
         let d = Monitors()
         d.list = name == "disconnected" ? [mac] : [mac, big]
         d.layout = name == "inverted" || name == "hint" ? .below : nil

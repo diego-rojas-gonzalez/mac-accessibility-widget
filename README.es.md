@@ -48,6 +48,10 @@ Arrástralos en el mapa o pulsa el botón para recorrer los formatos. Tu orden s
 
 <sub>Los GIF son animaciones ilustradas. [Ver el recorrido completo](gifs/es/0-completo.gif) (4,6 MB).</sub>
 
+### Solo lo que necesitas
+
+Haz clic en el título de una sección para plegarla: la ventana recuerda cómo la dejaste. La sección del trackpad solo aparece mientras hay un Magic Trackpad conectado.
+
 ## Instalar
 
 Necesitas macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`).
@@ -85,7 +89,7 @@ Las apps se abren en inglés. Para usarlas en español, elige **Español** arrib
 
 ## Privacidad
 
-La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido, el idioma y unas pocas líneas de diagnóstico.
+La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido, el idioma, qué secciones están plegadas y unas pocas líneas de diagnóstico.
 
 ## Limitaciones
 

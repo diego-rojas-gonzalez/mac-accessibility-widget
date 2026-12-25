@@ -48,6 +48,10 @@ Drag them on the map, or press the button to cycle through the layouts. Your own
 
 <sub>The GIFs are illustrated animations. [See the full tour](gifs/en/0-full.gif) (4.6 MB).</sub>
 
+### Only what you need
+
+Click the title of a section to fold it: the window remembers how you left it. The trackpad section only appears while a Magic Trackpad is connected.
+
 ## Install
 
 You need macOS 14 or later, a Mac with Apple Silicon and the Xcode command line tools (`xcode-select --install`).
@@ -85,7 +89,7 @@ The apps open in English. To change to Spanish, choose **Español** at the top r
 
 ## Privacy
 
-The app does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice, your language and a few lines of diagnostics, on your Mac.
+The app does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice, your language, which sections are folded and a few lines of diagnostics, on your Mac.
 
 ## Limitations
 
