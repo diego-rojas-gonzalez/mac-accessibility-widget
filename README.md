@@ -60,18 +60,23 @@ You need macOS 14 or later, a Mac with Apple Silicon and the Xcode command line 
    ./build.sh && ./visual/build.sh && open TrackpadInverter.app
    ```
 
-2. Turn on `TrackpadInverter.app` in System Settings > Privacy & Security > **Accessibility**. The menu bar icon stays dimmed until it has the permission.
-3. Click the menu bar icon to open the window. Right-click it to quit.
+2. Click the menu bar icon to open the window. Right-click it to quit.
 
 > [!NOTE]
-> Every time you rebuild TrackpadInverter, remove it from Accessibility with “−” and add it again: macOS treats it as a new app. Rebuilding only the window does not affect the permission.
+> The Magic Trackpad with USB-C needs no permission. If a model cannot turn its own surface, the app asks for **Accessibility** in System Settings > Privacy & Security, and the menu bar icon stays dimmed until you turn it on. In that case, remove the app with “−” and add it again every time you rebuild it.
+
+## How it works
+
+The app asks the Magic Trackpad to turn its own surface by 180°. The trackpad then reports every touch already turned, so the cursor goes the right way from the start, without jumps. When you quit the app, the trackpad goes back to normal.
+
+If a model does not support this, the app corrects each movement after macOS makes it. That works too, but a second cursor may flash during long, fast movements, and sideways scrolling is not inverted.
 
 ## What it inverts
 
 | | Inverted | Normal |
 |---|---|---|
 | Move and drag | Both axes | Same as macOS |
-| Scroll | Up and down only | Same as macOS |
+| Scroll | Both axes | Same as macOS |
 | 3- and 4-finger gestures | Both axes | Same as macOS |
 
 ## Language
@@ -80,12 +85,12 @@ The apps follow the language of macOS. To choose another one for a single app, a
 
 ## Privacy
 
-The Accessibility permission lets the app correct the movements of the pointer. It does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice and a line of diagnostic counters, on your Mac.
+The app does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice and a few lines of diagnostics, on your Mac.
 
 ## Limitations
 
-- It uses macOS functions that Apple does not document to recognize the trackpad, read the fingers and invert the gestures. A system update could break them.
-- A second cursor may appear during long, fast movements. `diagnostics/record.c` helps investigate it.
+- It uses macOS functions that Apple does not document to recognize the trackpad, read the fingers and turn its surface. A system update could break them.
+- It has only been tried with the USB-C Magic Trackpad over Bluetooth.
 - It does not open automatically at login.
 
 ## Contributing
@@ -97,7 +102,7 @@ Issues and pull requests are welcome. Reports from other macOS versions and Magi
 | `main.m` | **TrackpadInverter**, the menu bar app that inverts the movements |
 | `visual/main.swift` | **Mac Accessibility Widget**, the window |
 | `es.lproj`, `visual/es.lproj` | Spanish translations; English is in the code |
-| `diagnostics/record.c` | Cursor position recorder |
+| `diagnostics/record.c` | Cursor position recorder, to look for jumps |
 
 Before sending a change, build both apps and run their tests. The first one needs a Magic Trackpad connected:
 

@@ -75,6 +75,7 @@ final class Model: ObservableObject {
     static let shared = Model()
     static let engineID = "local.trackpadinverter"
     @Published var rotated = true
+    private var turned = false
     @Published var live: Dir?
     @Published var tilt = 0.0
     @Published var hinting = false
@@ -94,6 +95,7 @@ final class Model: ObservableObject {
     func load() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
         rotated = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
+        turned = CFPreferencesCopyAppValue("turned" as CFString, Self.engineID as CFString) as? Bool ?? false
     }
 
     func start() {
@@ -104,6 +106,8 @@ final class Model: ObservableObject {
     }
 
     private func tick() {
+        CFPreferencesAppSynchronize(Self.engineID as CFString)
+        turned = CFPreferencesCopyAppValue("turned" as CFString, Self.engineID as CFString) as? Bool ?? false
         let on = !engines.isEmpty
         if on != engineOn { engineOn = on; resetScores() }
         ticks += 1
@@ -136,7 +140,13 @@ final class Model: ObservableObject {
         if hinting { hinting = false }
     }
 
-    func contacts(_ f: [Finger]) {
+    /// The drawing turns with the trackpad, so it needs the touches as the surface sees them.
+    static func onSurface(_ f: [Finger], turned: Bool) -> [Finger] {
+        turned ? f.map { Finger(x: 1 - $0.x, y: 1 - $0.y, vx: -$0.vx, vy: -$0.vy) } : f
+    }
+
+    func contacts(_ raw: [Finger]) {
+        let f = Self.onSurface(raw, turned: turned)
         if f.isEmpty && fingers.isEmpty { return }
         used()
         let down = NSEvent.pressedMouseButtons & 1 == 1
@@ -694,6 +704,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
     }
     precondition(MemoryLayout<MTTouch>.stride == 96)
+    let back = Model.onSurface([Finger(x: 0.2, y: 0.3, vx: 1, vy: -2)], turned: true)[0]
+    precondition(abs(back.x - 0.8) < 1e-9 && abs(back.y - 0.7) < 1e-9 && back.vx == -1 && back.vy == 2)
     precondition(Dir.from(1, 1) == .upRight && Dir.from(-1, 0) == .left && Dir.from(0, -1) == .down && Dir.from(-1, -0.01) == .left)
     var a = 0.0, b = 0.0
     for _ in 0..<5 { a = Model.update(a, finger: 0.05, cursor: 30); b = Model.update(b, finger: 0.05, cursor: -30) }

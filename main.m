@@ -84,6 +84,42 @@ static void touched(Pad *p, Touch *t, int n) {
 static int onMagic(void *d, Touch *t, int n, double ts, int f) { touched(&gMagic, t, n); return 0; }
 static int onOther(void *d, Touch *t, int n, double ts, int f) { touched(&gOther, t, n); return 0; }
 
+// The Magic Trackpad can rotate its own surface by 180 degrees. It then reports every touch already
+// turned, so macOS never moves the cursor the wrong way. Older models that refuse use the event tap.
+enum { kOrientationReport = 0xDC, kUpright = 0, kTurned = 2 };
+static _Atomic BOOL gNeedsTap = NO;
+static NSMutableDictionary *gPads;
+static BOOL gTesting; // the tests must not turn a trackpad that is in use
+
+static dispatch_queue_t padQueue(void) {
+    static dispatch_queue_t q; static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("pads", DISPATCH_QUEUE_SERIAL); });
+    return q;
+}
+static BOOL orient(const void *d, int to, BOOL verify) {
+    int (*set)(const void *, int) = dlsym(RTLD_DEFAULT, "MTDeviceSetSurfaceOrientation");
+    int (*get)(const void *, int, void *, int, int *) = dlsym(RTLD_DEFAULT, "MTDeviceGetReport");
+    if (!set || !get || set(d, to)) return NO;
+    if (!verify) return YES;
+    uint8_t b[64] = { 0xff }; int n = 0;
+    return !get(d, kOrientationReport, b, sizeof b, &n) && n > 0 && b[0] == to;
+}
+static void publish(BOOL turned) {
+    [NSUserDefaults.standardUserDefaults setBool:turned forKey:@"turned"];
+}
+static void orientPads(void) {
+    if (!gInverted) {
+        for (id d in gPads.allValues) orient((__bridge const void *)d, kUpright, NO);
+        publish(NO);
+        return;
+    }
+    BOOL all = !gNeedsTap;
+    for (id d in gPads.allValues) all = all && orient((__bridge const void *)d, kTurned, YES);
+    if (!all) for (id d in gPads.allValues) orient((__bridge const void *)d, kUpright, NO);
+    gNeedsTap = !all;
+    publish(all && gPads.count);
+}
+
 static int listenToPads(BOOL again) {
     static NSMutableSet *known; if (!known || again) known = [NSMutableSet new];
     void *h = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW);
@@ -96,19 +132,21 @@ static int listenToPads(BOOL again) {
     int (*start)(const void *, int) = dlsym(h, "MTDeviceStart");
     if (!list || !builtIn || !family || !service || !reg || !start) return 0;
     CFArrayRef a = list(); if (!a) return 0;
-    int magic = 0, added = 0;
+    int magic = 0, added = 0; NSMutableDictionary *pads = [NSMutableDictionary new];
     for (CFIndex i = 0; i < CFArrayGetCount(a); i++) {
         const void *d = CFArrayGetValueAtIndex(a, i);
         int f = 0; family(d, &f);
         BOOL m = !builtIn(d) && f != 0x70;
         magic += m;
         uint64_t id = 0; IORegistryEntryGetRegistryEntryID(service(d), &id);
+        if (m) pads[@(id)] = (__bridge NSObject *)d;
         if ([known containsObject:@(id)]) continue;
         [known addObject:@(id)];
         CFRetain(d);
         reg(d, m ? (void *)onMagic : (void *)onOther); start(d, 0); added++;
     }
     CFRelease(a);
+    if ((added || again) && !gTesting) dispatch_async(padQueue(), ^{ gPads = pads; gNeedsTap = NO; orientPads(); });
     if (added) NSLog(@"new trackpads: %d, Magic Trackpad: %d", added, magic);
     return magic;
 }
@@ -162,6 +200,7 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
         if (gTap) CGEventTapEnable(gTap, true);
         return e;
     }
+    if (!gNeedsTap) return e;
     int k = deviceKind(e);
     if (type == kCGEventScrollWheel) {
         if (CGEventGetIntegerValueField(e, kCGScrollWheelEventMomentumPhase) == 0) {
@@ -241,12 +280,17 @@ static void iconPreview(const char *path) {
 
 @interface App : NSObject <NSApplicationDelegate>
 @property NSStatusItem *item;
+@property dispatch_source_t term;
 @end
 @implementation App
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
     [u registerDefaults:@{@"inverted": @YES}];
     gInverted = [u boolForKey:@"inverted"];
+    signal(SIGTERM, SIG_IGN);
+    self.term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(self.term, ^{ [NSApp terminate:nil]; });
+    dispatch_resume(self.term);
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     self.item.button.image = trackpadIcon();
     self.item.button.target = self;
@@ -264,11 +308,15 @@ static void iconPreview(const char *path) {
     }];
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { listenToPads(YES); }];
-    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
     [self start];
 }
 - (void)start {
-    if (AXIsProcessTrusted() && !gTap) {
+    static BOOL asked;
+    if (gNeedsTap && !gTap && !asked) {
+        asked = YES;
+        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
+    }
+    if (gNeedsTap && AXIsProcessTrusted() && !gTap) {
         CGEventMask m = CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged) |
             CGEventMaskBit(kCGEventRightMouseDragged) | CGEventMaskBit(kCGEventOtherMouseDragged) |
             CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) |
@@ -283,17 +331,17 @@ static void iconPreview(const char *path) {
         }
     }
     [self refresh];
-    if (!gTap) [self performSelector:@selector(start) withObject:nil afterDelay:2];
+    [self performSelector:@selector(start) withObject:nil afterDelay:2];
 }
 - (void)refresh {
-    self.item.button.appearsDisabled = !gTap;
-    self.item.button.toolTip = gTap ? NSLocalizedString(@"Rotated trackpad: active", nil) : NSLocalizedString(@"Accessibility permission missing", nil);
+    self.item.button.appearsDisabled = gNeedsTap && !gTap;
+    self.item.button.toolTip = !gNeedsTap || gTap ? NSLocalizedString(@"Rotated trackpad: active", nil) : NSLocalizedString(@"Accessibility permission missing", nil);
 }
 - (void)clicked {
     NSEvent *e = NSApp.currentEvent;
     if (e.type != NSEventTypeRightMouseUp && !(e.modifierFlags & NSEventModifierFlagControl)) { [self visual]; return; }
     NSMenu *m = [NSMenu new];
-    if (!gTap) [m addItemWithTitle:NSLocalizedString(@"Accessibility permission missing…", nil) action:@selector(permission) keyEquivalent:@""].target = self;
+    if (gNeedsTap && !gTap) [m addItemWithTitle:NSLocalizedString(@"Accessibility permission missing…", nil) action:@selector(permission) keyEquivalent:@""].target = self;
     [m addItemWithTitle:NSLocalizedString(@"Open Mac Accessibility Widget", nil) action:@selector(visual) keyEquivalent:@""].target = self;
     [m addItem:NSMenuItem.separatorItem];
     [m addItemWithTitle:NSLocalizedString(@"Quit", nil) action:@selector(quit) keyEquivalent:@""].target = self;
@@ -313,10 +361,14 @@ static void iconPreview(const char *path) {
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
 }
 - (void)quit { [NSApp terminate:nil]; }
-- (void)applicationWillTerminate:(NSNotification *)n { CGAssociateMouseAndMouseCursorPosition(true); }
+- (void)applicationWillTerminate:(NSNotification *)n {
+    CGAssociateMouseAndMouseCursorPosition(true);
+    dispatch_sync(padQueue(), ^{ gInverted = NO; orientPads(); });
+}
 @end
 
 static int selfTest(void) {
+    gTesting = YES;
     int bad = 0;
 #define CHECK(c) do { BOOL ok = (c); printf("%s  %s\n", ok ? "ok   " : "FAIL ", #c); bad += !ok; } while (0)
     CGEventRef e = CGEventCreate(NULL);
@@ -337,9 +389,13 @@ static int selfTest(void) {
     CHECK(CGEventGetDoubleValueField(e, kSwipeProgress) == -0.5);
     CFRelease(e);
     e = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, CGPointMake(10, 10), kCGMouseButtonLeft);
+    gNeedsTap = YES;
     gMagic.time = CFAbsoluteTimeGetCurrent(); gLast = CGPointMake(300, 200); gLastTime = CFAbsoluteTimeGetCurrent(); gOurs = YES;
     onEvent(NULL, kCGEventLeftMouseDown, e, NULL);
     CHECK(CGEventGetLocation(e).x == 300 && CGEventGetLocation(e).y == 200);
+    CGEventSetLocation(e, CGPointMake(10, 10)); gNeedsTap = NO;
+    onEvent(NULL, kCGEventLeftMouseDown, e, NULL);
+    CHECK(CGEventGetLocation(e).x == 10);
     CFRelease(e);
     CHECK(motion(100, 100, 1) == 1);
     CHECK(motion(110.4, 100, 10) > 10.3);
