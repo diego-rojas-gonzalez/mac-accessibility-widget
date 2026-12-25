@@ -2,6 +2,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
+#import <stdatomic.h>
 
 static BOOL gInverted = YES, gScrollIsOurs = NO;
 static BOOL gOurs = NO;
@@ -47,7 +48,7 @@ static BOOL isMagicTrackpad(long vendor, long product) {
     return (vendor == 0x4c || vendor == 0x5ac) && (product == 0x30e || product == 0x265 || product == 0x324);
 }
 
-static int deviceKind(CGEventRef e) {
+static int hidKind(CGEventRef e) {
     static CFTypeRef (*copyHID)(CGEventRef); static uint64_t (*senderID)(CFTypeRef);
     static NSMutableDictionary *cache; static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -69,6 +70,60 @@ static int deviceKind(CGEventRef e) {
     int kind = isMagicTrackpad(v, p);
     cache[@(sid)] = @(kind);
     return kind;
+}
+
+typedef struct { int frame; double time; int id, state, finger, hand; float x, y, vx, vy, size; int z; float r[7]; int z2[2]; float density; } Touch;
+typedef struct { _Atomic double time, speed; } Pad;
+static Pad gMagic, gOther;
+
+static void touched(Pad *p, Touch *t, int n) {
+    double v = 0; int on = 0;
+    for (int i = 0; i < n; i++) if (t[i].state >= 3 && t[i].state <= 5) { on = 1; v = fmax(v, hypot(t[i].vx, t[i].vy)); }
+    if (on) { p->time = CFAbsoluteTimeGetCurrent(); p->speed = v; }
+}
+static int onMagic(void *d, Touch *t, int n, double ts, int f) { touched(&gMagic, t, n); return 0; }
+static int onOther(void *d, Touch *t, int n, double ts, int f) { touched(&gOther, t, n); return 0; }
+
+static int listenToPads(BOOL again) {
+    static NSMutableSet *known; if (!known || again) known = [NSMutableSet new];
+    void *h = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW);
+    if (!h) return 0;
+    CFArrayRef (*list)(void) = dlsym(h, "MTDeviceCreateList");
+    bool (*builtIn)(const void *) = dlsym(h, "MTDeviceIsBuiltIn");
+    int (*family)(const void *, int *) = dlsym(h, "MTDeviceGetFamilyID");
+    io_service_t (*service)(const void *) = dlsym(h, "MTDeviceGetService");
+    void (*reg)(const void *, void *) = dlsym(h, "MTRegisterContactFrameCallback");
+    int (*start)(const void *, int) = dlsym(h, "MTDeviceStart");
+    if (!list || !builtIn || !family || !service || !reg || !start) return 0;
+    CFArrayRef a = list(); if (!a) return 0;
+    int magic = 0, added = 0;
+    for (CFIndex i = 0; i < CFArrayGetCount(a); i++) {
+        const void *d = CFArrayGetValueAtIndex(a, i);
+        int f = 0; family(d, &f);
+        BOOL m = !builtIn(d) && f != 0x70;
+        magic += m;
+        uint64_t id = 0; IORegistryEntryGetRegistryEntryID(service(d), &id);
+        if ([known containsObject:@(id)]) continue;
+        [known addObject:@(id)];
+        CFRetain(d);
+        reg(d, m ? (void *)onMagic : (void *)onOther); start(d, 0); added++;
+    }
+    CFRelease(a);
+    if (added) NSLog(@"trackpads nuevos: %d, Magic Trackpad: %d", added, magic);
+    return magic;
+}
+
+static int decide(int hid, double now, double tm, double vm, double to, double vo) {
+    if (hid >= 0) return hid;
+    BOOL m = now - tm < 0.25, o = now - to < 0.25;
+    if (m && o) return vm > vo;
+    return m;
+}
+static int gSeen[3], gUsed[2];
+static int deviceKind(CGEventRef e) {
+    int h = hidKind(e), k = decide(h, CFAbsoluteTimeGetCurrent(), gMagic.time, gMagic.speed, gOther.time, gOther.speed);
+    gSeen[h + 1]++; gUsed[k]++;
+    return k;
 }
 
 static void invertScroll(CGEventRef e) {
@@ -110,13 +165,13 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
     int k = deviceKind(e);
     if (type == kCGEventScrollWheel) {
         if (CGEventGetIntegerValueField(e, kCGScrollWheelEventMomentumPhase) == 0) {
-            gScrollIsOurs = k == 1 || (k == -1 && CGEventGetIntegerValueField(e, kCGScrollWheelEventIsContinuous));
+            gScrollIsOurs = k == 1;
         }
         if (gInverted && gScrollIsOurs) invertScroll(e);
         return e;
     }
     if (type == (CGEventType)kGestureEvent) {
-        if (gInverted && (k == 1 || (k == -1 && gOurs))) invertSwipe(e);
+        if (gInverted && k == 1) invertSwipe(e);
         return e;
     }
     if (isClick(type)) {
@@ -197,6 +252,18 @@ static void iconPreview(const char *path) {
     self.item.button.target = self;
     self.item.button.action = @selector(clicked);
     [self.item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+    listenToPads(NO);
+    [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *t) {
+        listenToPads(NO);
+        static int last = -1;
+        int sum = gUsed[0] + gUsed[1];
+        if (sum == last) return;
+        last = sum;
+        [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"evento: sin identificar %d, otro %d, magic %d | invertidos %d, sin tocar %d",
+            gSeen[0], gSeen[1], gSeen[2], gUsed[1], gUsed[0]] forKey:@"diagnostico"];
+    }];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *x) { listenToPads(YES); }];
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
     [self start];
 }
@@ -270,12 +337,20 @@ static int selfTest(void) {
     CHECK(CGEventGetDoubleValueField(e, kSwipeProgress) == -0.5);
     CFRelease(e);
     e = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, CGPointMake(10, 10), kCGMouseButtonLeft);
-    gLast = CGPointMake(300, 200); gLastTime = CFAbsoluteTimeGetCurrent(); gOurs = YES;
+    gMagic.time = CFAbsoluteTimeGetCurrent(); gLast = CGPointMake(300, 200); gLastTime = CFAbsoluteTimeGetCurrent(); gOurs = YES;
     onEvent(NULL, kCGEventLeftMouseDown, e, NULL);
     CHECK(CGEventGetLocation(e).x == 300 && CGEventGetLocation(e).y == 200);
     CFRelease(e);
     CHECK(motion(100, 100, 1) == 1);
     CHECK(motion(110.4, 100, 10) > 10.3);
+    CHECK(sizeof(Touch) == 96);
+    CHECK(decide(-1, 10, 9.9, 1, 0, 0) == 1);
+    CHECK(decide(-1, 10, 0, 0, 9.9, 1) == 0);
+    CHECK(decide(-1, 10, 0, 0, 0, 0) == 0);
+    CHECK(decide(-1, 10, 9.9, 0, 9.9, 1) == 0);
+    CHECK(decide(-1, 10, 9.9, 1, 9.9, 0) == 1);
+    CHECK(decide(0, 10, 9.9, 1, 0, 0) == 0);
+    CHECK(listenToPads(NO) == 1);
     CGPoint o = { 100, 100 };
     CHECK(target(o, 10, 5).x == 90 && target(o, 10, 5).y == 95);
     e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 30, -20);
