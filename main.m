@@ -184,7 +184,7 @@ static void iconPreview(const char *path) {
     [[b representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(path) atomically:YES];
 }
 
-@interface App : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@interface App : NSObject <NSApplicationDelegate>
 @property NSStatusItem *item;
 @end
 @implementation App
@@ -194,8 +194,9 @@ static void iconPreview(const char *path) {
     gInverted = [u boolForKey:@"invertido"];
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     self.item.button.image = trackpadIcon();
-    self.item.menu = [NSMenu new];
-    self.item.menu.delegate = self;
+    self.item.button.target = self;
+    self.item.button.action = @selector(clicked);
+    [self.item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
     [self start];
 }
@@ -221,19 +222,17 @@ static void iconPreview(const char *path) {
     self.item.button.appearsDisabled = !gTap;
     self.item.button.toolTip = gTap ? @"Trackpad girado: activo" : @"Falta el permiso de Accesibilidad";
 }
-- (void)add:(NSString *)t sel:(SEL)a on:(BOOL)on {
-    NSMenuItem *i = [self.item.menu addItemWithTitle:t action:a keyEquivalent:@""];
-    i.target = a ? self : nil; i.state = on;
-}
-- (void)menuNeedsUpdate:(NSMenu *)m {
-    [m removeAllItems];
-    if (!gTap) {
-        [self add:@"Falta el permiso de Accesibilidad…" sel:@selector(permission) on:NO];
-        [m addItem:NSMenuItem.separatorItem];
-    }
-    [self add:@"Ver indicador visual" sel:@selector(visual) on:NO];
+- (void)clicked {
+    NSEvent *e = NSApp.currentEvent;
+    if (e.type != NSEventTypeRightMouseUp && !(e.modifierFlags & NSEventModifierFlagControl)) { [self visual]; return; }
+    NSMenu *m = [NSMenu new];
+    if (!gTap) [m addItemWithTitle:@"Falta el permiso de Accesibilidad…" action:@selector(permission) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:@"Ver indicador visual" action:@selector(visual) keyEquivalent:@""].target = self;
     [m addItem:NSMenuItem.separatorItem];
-    [self add:@"Salir" sel:@selector(quit) on:NO];
+    [m addItemWithTitle:@"Salir" action:@selector(quit) keyEquivalent:@""].target = self;
+    self.item.menu = m;
+    [self.item.button performClick:nil];
+    self.item.menu = nil;
 }
 - (void)visual {
     NSURL *u = [NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent
