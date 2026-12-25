@@ -5,7 +5,7 @@ Usa el Magic Trackpad girado 180° en macOS, con el puerto USB hacia ti y el lad
 Son dos apps pequeñas:
 
 - **TrackpadInvertido**: vive en la barra de menús e invierte el cursor y los gestos de 3 y 4 dedos, solo para el Magic Trackpad externo. El trackpad integrado y los ratones no cambian.
-- **Trackpad Visual**: dibuja el trackpad en semi-3D, muestra con flechas hacia dónde te mueves y comprueba que el cursor siga a tu dedo. Se abre desde el menú, en **Ver indicador visual**.
+- **Trackpad Visual**: dibuja el trackpad en semi-3D, muestra con flechas hacia dónde te mueves y comprueba que el cursor siga a tu dedo. También ordena los monitores. Se abre con un clic en el icono de la barra.
 
 ## Instalar
 
@@ -19,20 +19,26 @@ Después agrega `TrackpadInvertido.app` en Ajustes del Sistema > Privacidad y se
 
 > Cada vez que recompiles TrackpadInvertido, quítala de Accesibilidad con «−» y vuelve a agregarla. macOS la trata como una app nueva. Recompilar solo Trackpad Visual no afecta al permiso.
 
+## Uso
+
+- **Clic en el icono de la barra:** abre Trackpad Visual. **Clic derecho:** menú con «Salir».
+- **Clic en el dibujo del trackpad:** cambia entre *Invertido* (USB hacia ti) y *Normal*.
+- **Monitores:** arrástralos en el mapa, o pulsa el botón de la derecha para recorrer los formatos. Tu orden se conserva como *Default* mientras la app esté abierta.
+
 ## Configuración
 
-| Opción | Valor por defecto |
-|---|---|
-| Cursor | Invertido en horizontal y vertical |
-| Gestos de 3 y 4 dedos | Invertidos |
-| Scroll | Sin invertir |
+Hay una sola, y se aplica únicamente al Magic Trackpad:
 
-Con el trackpad girado, el scroll sin invertir se siente natural si **Desplazamiento natural** está desactivado en macOS. Se puede cambiar en Trackpad Visual.
+| | Invertido | Normal |
+|---|---|---|
+| Mover y arrastrar | Los dos ejes | Como en macOS |
+| Scroll | Solo arriba y abajo | Como en macOS |
+| Gestos de 3 y 4 dedos | Los dos ejes | Como en macOS |
 
 ## Limitaciones
 
 - Usa funciones de macOS no documentadas por Apple para reconocer el trackpad, leer los dedos e invertir los gestos. Una actualización del sistema podría romperlas.
-- Puede verse un leve parpadeo del cursor al moverlo rápido.
+- En movimientos largos y rápidos puede verse un segundo cursor. `diagnostico/registrar.c` sirve para investigarlo.
 - No se abre sola al iniciar sesión.
 
 ## Pruebas
