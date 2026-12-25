@@ -81,11 +81,11 @@ Si un modelo no lo admite, la app corrige cada movimiento después de que macOS 
 
 ## Idioma
 
-Las apps siguen el idioma de macOS. Para elegir otro en una sola app, agrégala en Ajustes del Sistema > General > Idioma y región > **Aplicaciones** y vuelve a abrirla.
+Las apps se abren en inglés. Para usarlas en español, elige **Español** arriba a la derecha en la ventana. La ventana cambia al instante, el icono de la barra de menús también, y la elección se guarda.
 
 ## Privacidad
 
-La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido y unas pocas líneas de diagnóstico.
+La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido, el idioma y unas pocas líneas de diagnóstico.
 
 ## Limitaciones
 
@@ -114,4 +114,4 @@ Antes de enviar un cambio, compila las dos apps y corre sus pruebas. La primera 
 mkdir -p /tmp/snapshots && ./visual/TrackpadVisual.app/Contents/MacOS/TrackpadVisual --snapshot /tmp/snapshots
 ```
 
-Para agregar un idioma, copia las dos carpetas `es.lproj`, tradúcelas y añade el nuevo a la línea `cp` y a `CFBundleLocalizations` en cada `build.sh`.
+Para agregar un idioma, copia las dos carpetas `es.lproj`, tradúcelas, añade el nuevo a la línea `cp` y a `CFBundleLocalizations` en cada `build.sh`, y agrégalo a `Language` en `visual/main.swift`.
