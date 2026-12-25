@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="gifs/es/1-de-los-dos-lados.gif" width="760" alt="El mismo gesto mueve el cursor igual con el USB hacia el fondo o hacia ti">
+<img src="gifs/es.gif" width="800" alt="Recorrido por la app en siete partes: el trackpad funciona de los dos lados, el problema sin la app, cambiar de lado con un clic, mover y arrastrar, scroll, gestos y ordenar los monitores">
 
 # Mac Accessibility Widget
 
@@ -14,39 +14,13 @@ macOS 14+ · Apple Silicon · Español e inglés
 
 Si giras un Magic Trackpad 180°, con el puerto USB hacia ti, macOS mueve todo al revés. Esta app lo corrige: con un clic le dices de qué lado lo tienes y el cursor vuelve a seguir a tu dedo.
 
-<img src="gifs/es/2-sin-la-app.gif" width="640" alt="Sin la app, el cursor va al lado contrario del dedo">
-
 ## Qué hace
 
-### Cambia de lado con un clic
-
-Haz clic en el dibujo del trackpad para pasar de *Invertido* (USB hacia ti) a *Normal*. Solo cambia el Magic Trackpad externo: el trackpad integrado y los ratones siguen igual.
-
-<img src="gifs/es/3-girar.gif" width="640" alt="Un clic en el dibujo gira el trackpad entre Normal e Invertido">
-
-### Mover y arrastrar
-
-La ventana muestra tus dedos y hacia dónde te mueves, y comprueba que el cursor de verdad te siga.
-
-<img src="gifs/es/4-mover-y-arrastrar.gif" width="640" alt="Un dedo mueve el cursor y arrastra una ventana">
-
-### Scroll
-
-<img src="gifs/es/5-scroll.gif" width="640" alt="Dos dedos desplazan una página hacia arriba y hacia abajo">
-
-### Gestos de 3 y 4 dedos
-
-Mission Control, Exposé y el cambio de escritorio responden hacia donde deslizas.
-
-<img src="gifs/es/6-gestos.gif" width="640" alt="Tres dedos abren Mission Control, cambian de escritorio y abren Exposé">
-
-### Ordena tus monitores
-
-Arrástralos en el mapa o pulsa el botón para recorrer los formatos. Tu orden se conserva como *Default* mientras la app esté abierta.
-
-<img src="gifs/es/7-monitores.gif" width="640" alt="Los monitores se ordenan con el botón de formatos y arrastrándolos">
-
-<sub>Los GIF son animaciones ilustradas. [Ver el recorrido completo](gifs/es/0-completo.gif) (4,6 MB).</sub>
+- **Cambia de lado con un clic.** Haz clic en el dibujo del trackpad para pasar de *Invertido* (USB hacia ti) a *Normal*. Solo cambia el Magic Trackpad externo: el trackpad integrado y los ratones siguen igual.
+- **Todo sigue a tus dedos.** Mover, arrastrar, hacer scroll y los gestos de 3 y 4 dedos: Mission Control, Exposé y el cambio de escritorio.
+- **Comprueba que funciona.** La ventana muestra tus dedos y hacia dónde te mueves, y verifica que el cursor de verdad te siga.
+- **Ordena tus monitores.** Arrástralos en el mapa o pulsa el botón para recorrer los formatos. Tu orden se conserva como *Default* mientras la app esté abierta.
+- **Solo lo que necesitas.** Haz clic en el título de una sección para plegarla: la ventana recuerda cómo la dejaste. La sección del trackpad solo aparece mientras hay un Magic Trackpad conectado.
 
 ## Instalar
 
@@ -85,7 +59,7 @@ Las apps se abren en inglés. Para usarlas en español, elige **Español** arrib
 
 ## Privacidad
 
-La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido, el idioma y unas pocas líneas de diagnóstico.
+La app no escucha el teclado y el código no hace conexiones de red. Solo guarda en tu Mac si usas Normal o Invertido, el idioma, qué secciones están plegadas y unas pocas líneas de diagnóstico.
 
 ## Limitaciones
 

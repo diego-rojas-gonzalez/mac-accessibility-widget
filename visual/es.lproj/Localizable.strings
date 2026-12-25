@@ -24,14 +24,11 @@
 "macOS rejected the arrangement." = "macOS rechazó la disposición.";
 
 /* Trackpad */
-"No Magic Trackpad" = "Sin Magic Trackpad";
 "Inverted" = "Invertido";
 "inverted" = "invertida";
 "Inverted: USB towards you" = "Invertido: USB hacia ti";
 "Normal: USB away from you" = "Normal: USB hacia el fondo";
 "Click the trackpad to rotate it" = "Haz clic en el trackpad para girarlo";
-"Connect your Magic Trackpad" = "Conecta tu Magic Trackpad";
-"Turn it on or connect it by USB" = "Enciéndelo o conéctalo por USB";
 "Click to switch to %@" = "Haz clic para cambiar a %@";
 "Trackpad position: %@. Press to change." = "Trackpad en posición %@. Pulsa para cambiar.";
 "Direction" = "Dirección";
@@ -45,7 +42,6 @@
 "Switch desktop" = "Cambiar de escritorio";
 
 /* Estado */
-"Looking for the Magic Trackpad…" = "Buscando el Magic Trackpad…";
 "The utility that inverts the cursor is not running." = "La utilidad que invierte el cursor está cerrada.";
 "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”." = "El cursor va al revés. Renueva el permiso: quita TrackpadInverter con “−” y agrégala con “+”.";
 "The cursor is reversed. If the USB port faces you, click the trackpad." = "El cursor va al revés. Si tienes el USB hacia ti, haz clic en el trackpad.";
@@ -55,3 +51,9 @@
 "Open Accessibility" = "Abrir Accesibilidad";
 "Quit Mac Accessibility Widget" = "Salir de Mac Accessibility Widget";
 "Language" = "Idioma";
+
+/* Secciones plegables */
+"Click to collapse" = "Haz clic para plegar";
+"Click to expand" = "Haz clic para desplegar";
+"Expanded" = "Desplegada";
+"Collapsed" = "Plegada";
