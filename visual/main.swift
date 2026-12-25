@@ -61,8 +61,8 @@ enum Touches {
 enum Dir: Int, CaseIterable {
     case right, upRight, up, upLeft, left, downLeft, down, downRight
     var angle: Double { Double(rawValue) * .pi / 4 }
-    var name: String { [String(localized: "right"), String(localized: "up and right"), String(localized: "up"), String(localized: "up and left"), String(localized: "left"),
-                        String(localized: "down and left"), String(localized: "down"), String(localized: "down and right")][rawValue] }
+    var name: String { [tr("right"), tr("up and right"), tr("up"), tr("up and left"), tr("left"),
+                        tr("down and left"), tr("down"), tr("down and right")][rawValue] }
     var icon: String { ["arrow.right", "arrow.up.right", "arrow.up", "arrow.up.left", "arrow.left",
                         "arrow.down.left", "arrow.down", "arrow.down.right"][rawValue] }
     static func from(_ x: Double, _ y: Double) -> Dir {
@@ -71,10 +71,25 @@ enum Dir: Int, CaseIterable {
     }
 }
 
+/// Chosen in the window and shared with the engine. English is in the code; the others live in <code>.lproj.
+enum Language: String, CaseIterable, Identifiable {
+    case en, es
+    static var current = Language.en
+    var id: String { rawValue }
+    var name: String { Locale(identifier: rawValue).localizedString(forLanguageCode: rawValue)?.capitalized ?? rawValue }
+    var strings: Bundle? { Bundle.main.path(forResource: rawValue, ofType: "lproj").flatMap(Bundle.init(path:)) }
+}
+
+func tr(_ key: String, _ args: CVarArg...) -> String {
+    let s = Language.current.strings?.localizedString(forKey: key, value: key, table: nil) ?? key
+    return args.isEmpty ? s : String(format: s, arguments: args)
+}
+
 final class Model: ObservableObject {
     static let shared = Model()
     static let engineID = "local.trackpadinverter"
     @Published var rotated = true
+    @Published private(set) var language = Language.current
     private var turned = false
     @Published var live: Dir?
     @Published var tilt = 0.0
@@ -96,6 +111,16 @@ final class Model: ObservableObject {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
         rotated = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
         turned = CFPreferencesCopyAppValue("turned" as CFString, Self.engineID as CFString) as? Bool ?? false
+        let code = CFPreferencesCopyAppValue("language" as CFString, Self.engineID as CFString) as? String
+        Language.current = code.flatMap(Language.init(rawValue:)) ?? .en
+        language = Language.current
+    }
+
+    func setLanguage(_ l: Language) {
+        CFPreferencesSetAppValue("language" as CFString, l.rawValue as CFString, Self.engineID as CFString)
+        CFPreferencesAppSynchronize(Self.engineID as CFString)
+        Language.current = l
+        language = l
     }
 
     func start() {
@@ -216,9 +241,9 @@ enum Layout: CaseIterable, Identifiable {
     case below, left, right
     var id: Self { self }
     var title: String { switch self {
-        case .below: String(localized: "Small one below")
-        case .left: String(localized: "Small one left")
-        case .right: String(localized: "Small one right") } }
+        case .below: tr("Small one below")
+        case .left: tr("Small one left")
+        case .right: tr("Small one right") } }
 
     func apply(to list: [Monitor]) -> [Monitor] {
         var out = list.sorted { ($0.size, $0.id) < ($1.size, $1.id) }
@@ -354,11 +379,11 @@ final class Monitors: ObservableObject {
     private func move(_ to: [Monitor]) -> Bool {
         var c: CGDisplayConfigRef?
         error = nil
-        guard CGBeginDisplayConfiguration(&c) == .success else { error = String(localized: "macOS cannot change the monitors right now."); return false }
+        guard CGBeginDisplayConfiguration(&c) == .success else { error = tr("macOS cannot change the monitors right now."); return false }
         for m in to where CGConfigureDisplayOrigin(c, m.id, Int32(m.frame.minX), Int32(m.frame.minY)) != .success {
-            CGCancelDisplayConfiguration(c); error = String(localized: "Could not move \(m.name)."); return false
+            CGCancelDisplayConfiguration(c); error = tr("Could not move %@.", m.name); return false
         }
-        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = String(localized: "macOS rejected the arrangement."); return false }
+        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = tr("macOS rejected the arrangement."); return false }
         withAnimation(.easeInOut(duration: 0.3)) { list = to }
         return true
     }
@@ -434,7 +459,7 @@ struct MonitorEditor: View {
                     held = nil; offset = .zero
                     if moved { d.drop(m.id, at: p) } else { d.touch() }
                 })
-            .help("Drag to change the arrangement")
+            .help(tr("Drag to change the arrangement"))
     }
 }
 
@@ -442,9 +467,9 @@ struct MonitorsView: View {
     @ObservedObject var d: Monitors
     var body: some View {
         VStack(spacing: 8) {
-            HStack { Text("Monitors").font(.headline); Spacer() }
+            HStack { Text(tr("Monitors")).font(.headline); Spacer() }
             if d.list.count < 2 {
-                Label("Connect another monitor to arrange them", systemImage: "display.2")
+                Label(tr("Connect another monitor to arrange them"), systemImage: "display.2")
                     .font(.callout).foregroundStyle(.secondary).frame(height: 60)
             } else {
                 HStack(spacing: 12) {
@@ -462,7 +487,7 @@ struct MonitorsView: View {
                                 .padding(.vertical, 5).frame(maxWidth: .infinity)
                                 .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                                 .id(p.title).transition(.opacity)
-                                Text("Click: \(p.title)").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(tr("Click: %@", p.title)).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
                         .padding(8).frame(width: 140).frame(maxHeight: .infinity)
@@ -471,8 +496,8 @@ struct MonitorsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Click for the next layout")
-                    .accessibilityLabel(Text("Layout: \(d.layout?.title ?? "Default"). Press to change."))
+                    .help(tr("Click for the next layout"))
+                    .accessibilityLabel(Text(tr("Layout: %@. Press to change.", d.layout?.title ?? "Default")))
                 }
                 .frame(height: 170)
             }
@@ -579,26 +604,26 @@ struct ContentView: View {
 
     var action: String {
         guard let d = m.live, !m.fingers.isEmpty else { return "—" }
-        if m.pressed { return String(localized: "Drag") }
-        if m.fingers.count == 1 { return String(localized: "Move cursor") }
-        if m.fingers.count == 2 { return String(localized: "Scroll") }
-        if d.rawValue % 2 == 1 { return String(localized: "No diagonal gesture") }
-        return d == .up ? "Mission Control" : d == .down ? String(localized: "App Exposé") : String(localized: "Switch desktop")
+        if m.pressed { return tr("Drag") }
+        if m.fingers.count == 1 { return tr("Move cursor") }
+        if m.fingers.count == 2 { return tr("Scroll") }
+        if d.rawValue % 2 == 1 { return tr("No diagonal gesture") }
+        return d == .up ? "Mission Control" : d == .down ? tr("App Exposé") : tr("Switch desktop")
     }
 
     var status: (String, Color, String) {
-        if !m.connected { return ("circle.dotted", .secondary, String(localized: "Looking for the Magic Trackpad…")) }
-        if !m.engineOn { return ("xmark.circle.fill", .red, String(localized: "The utility that inverts the cursor is not running.")) }
+        if !m.connected { return ("circle.dotted", .secondary, tr("Looking for the Magic Trackpad…")) }
+        if !m.engineOn { return ("xmark.circle.fill", .red, tr("The utility that inverts the cursor is not running.")) }
         if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
-            ? String(localized: "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”.")
-            : String(localized: "The cursor is reversed. If the USB port faces you, click the trackpad.")) }
-        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, String(localized: "Working: the cursor follows your finger.")) }
-        return ("hand.point.up.left", .secondary, String(localized: "Move a finger on the Magic Trackpad to check it."))
+            ? tr("The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”.")
+            : tr("The cursor is reversed. If the USB port faces you, click the trackpad.")) }
+        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, tr("Working: the cursor follows your finger.")) }
+        return ("hand.point.up.left", .secondary, tr("Move a finger on the Magic Trackpad to check it."))
     }
 
     func change() { guard m.connected else { return }; withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
 
-    func datum(_ name: LocalizedStringKey, _ value: String) -> some View {
+    func datum(_ name: String, _ value: String) -> some View {
         VStack(spacing: 2) {
             Text(name).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
@@ -612,12 +637,12 @@ struct ContentView: View {
             MonitorsView(d: d)
             Divider()
             HStack { Text("Magic Trackpad").font(.headline); Spacer() }
-            Text(m.live.map { String(localized: "Moving \($0.name)") } ?? (!m.connected ? String(localized: "No Magic Trackpad") : m.rotated ? String(localized: "Inverted") : "Normal")).font(.title2.bold())
+            Text(m.live.map { tr("Moving %@", $0.name) } ?? (!m.connected ? tr("No Magic Trackpad") : m.rotated ? tr("Inverted") : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
-                    Label("Click the trackpad to rotate it", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
+                    Label(tr("Click the trackpad to rotate it"), systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
                 } else if m.connected {
-                    Text(m.rotated ? "Inverted: USB towards you" : "Normal: USB away from you").foregroundStyle(.secondary)
+                    Text(m.rotated ? tr("Inverted: USB towards you") : tr("Normal: USB away from you")).foregroundStyle(.secondary)
                 }
             }
             .font(.callout).frame(height: 20)
@@ -628,24 +653,24 @@ struct ContentView: View {
                     if !m.connected {
                         VStack(spacing: 8) {
                             Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 34))
-                            Text("Connect your Magic Trackpad").font(.headline)
-                            Text("Turn it on or connect it by USB").font(.callout).foregroundStyle(.secondary)
+                            Text(tr("Connect your Magic Trackpad")).font(.headline)
+                            Text(tr("Turn it on or connect it by USB")).font(.callout).foregroundStyle(.secondary)
                         }
                         .offset(y: -28)
                     }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
-                .help("Click to switch to \(m.rotated ? "Normal" : String(localized: "Inverted"))")
+                .help(tr("Click to switch to %@", m.rotated ? "Normal" : tr("Inverted")))
                 .accessibilityElement()
-                .accessibilityLabel(Text("Trackpad position: \(m.rotated ? String(localized: "inverted") : "normal"). Press to change."))
+                .accessibilityLabel(Text(tr("Trackpad position: %@. Press to change.", m.rotated ? tr("inverted") : "normal")))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { change() }
                 .disabled(!m.connected)
             HStack {
-                datum("Direction", m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
-                datum("Fingers", m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
-                datum("Action", action)
+                datum(tr("Direction"), m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
+                datum(tr("Fingers"), m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
+                datum(tr("Action"), action)
             }
             .opacity(m.connected ? 1 : 0.3)
             let s = status
@@ -653,30 +678,53 @@ struct ContentView: View {
                 Image(systemName: s.0).foregroundStyle(s.1)
                 Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if !m.connected { EmptyView() }
-                else if !m.engineOn { Button("Open") { m.launchEngine(tries: 0) } }
-                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button("Open Accessibility") { m.openAccessibility() } }
+                else if !m.engineOn { Button(tr("Open")) { m.launchEngine(tries: 0) } }
+                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button(tr("Open Accessibility")) { m.openAccessibility() } }
             }
             .frame(height: 40)
         }
         .frame(width: 500)
         .padding(20)
+        .id(m.language)
+    }
+}
+
+struct LanguagePicker: View {
+    @ObservedObject var m: Model
+    var changed: () -> Void
+    var body: some View {
+        Picker(tr("Language"), selection: Binding(get: { m.language }, set: { m.setLanguage($0); changed() })) {
+            ForEach(Language.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        .help(tr("Language"))
+        .padding(.trailing, 10).frame(height: 28)
     }
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
-        let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
-        sub.addItem(withTitle: String(localized: "Quit Mac Accessibility Widget"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
+        Model.shared.load()
+        buildMenu()
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Mac Accessibility Widget"
         window.contentViewController = NSHostingController(rootView: ContentView(m: Model.shared, d: Monitors.shared))
         window.acceptsMouseMovedEvents = true
+        let bar = NSTitlebarAccessoryViewController()
+        bar.layoutAttribute = .right
+        bar.view = NSHostingView(rootView: LanguagePicker(m: Model.shared) { [weak self] in self?.buildMenu() })
+        bar.view.setFrameSize(bar.view.fittingSize)
+        window.addTitlebarAccessoryViewController(bar)
         window.center(); window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         Monitors.shared.start()
         Model.shared.start()
+    }
+    private func buildMenu() {
+        let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
+        sub.addItem(withTitle: tr("Quit Mac Accessibility Widget"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
     }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil); return true
@@ -704,6 +752,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
     }
     precondition(MemoryLayout<MTTouch>.stride == 96)
+    let chosen = Language.current
+    Language.current = .en; precondition(tr("Moving %@", tr("up")) == "Moving up")
+    Language.current = .es; precondition(tr("Moving %@", tr("up")) == "Te mueves hacia arriba")
+    Language.current = chosen
     let back = Model.onSurface([Finger(x: 0.2, y: 0.3, vx: 1, vy: -2)], turned: true)[0]
     precondition(abs(back.x - 0.8) < 1e-9 && abs(back.y - 0.7) < 1e-9 && back.vx == -1 && back.vy == 2)
     precondition(Dir.from(1, 1) == .upRight && Dir.from(-1, 0) == .left && Dir.from(0, -1) == .down && Dir.from(-1, -0.01) == .left)
@@ -739,6 +791,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
 let app = NSApplication.shared
 if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
+    if CommandLine.arguments.count > 3 { Language.current = Language(rawValue: CommandLine.arguments[3]) ?? .en }
     MainActor.assumeIsolated { snapshot(CommandLine.arguments[2]) }
 } else if CommandLine.arguments.last == "--probe" {
     let m = Model(); m.load()

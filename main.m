@@ -241,6 +241,13 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
     return e;
 }
 
+// The language is chosen in the window. English is in the code; the others live in <code>.lproj.
+static NSString *tr(NSString *key) {
+    NSString *code = [NSUserDefaults.standardUserDefaults stringForKey:@"language"] ?: @"en";
+    NSString *path = [NSBundle.mainBundle pathForResource:code ofType:@"lproj"];
+    return path ? [[NSBundle bundleWithPath:path] localizedStringForKey:key value:key table:nil] : key;
+}
+
 static NSImage *trackpadIcon(void) {
     NSImage *i = [NSImage imageWithSize:NSMakeSize(22, 18) flipped:NO drawingHandler:^BOOL(NSRect r) {
         NSString *a = [NSAppearance.currentDrawingAppearance bestMatchFromAppearancesWithNames:
@@ -335,16 +342,16 @@ static void iconPreview(const char *path) {
 }
 - (void)refresh {
     self.item.button.appearsDisabled = gNeedsTap && !gTap;
-    self.item.button.toolTip = !gNeedsTap || gTap ? NSLocalizedString(@"Rotated trackpad: active", nil) : NSLocalizedString(@"Accessibility permission missing", nil);
+    self.item.button.toolTip = !gNeedsTap || gTap ? tr(@"Rotated trackpad: active") : tr(@"Accessibility permission missing");
 }
 - (void)clicked {
     NSEvent *e = NSApp.currentEvent;
     if (e.type != NSEventTypeRightMouseUp && !(e.modifierFlags & NSEventModifierFlagControl)) { [self visual]; return; }
     NSMenu *m = [NSMenu new];
-    if (gNeedsTap && !gTap) [m addItemWithTitle:NSLocalizedString(@"Accessibility permission missing…", nil) action:@selector(permission) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:NSLocalizedString(@"Open Mac Accessibility Widget", nil) action:@selector(visual) keyEquivalent:@""].target = self;
+    if (gNeedsTap && !gTap) [m addItemWithTitle:tr(@"Accessibility permission missing…") action:@selector(permission) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:tr(@"Open Mac Accessibility Widget") action:@selector(visual) keyEquivalent:@""].target = self;
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:NSLocalizedString(@"Quit", nil) action:@selector(quit) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:tr(@"Quit") action:@selector(quit) keyEquivalent:@""].target = self;
     self.item.menu = m;
     [self.item.button performClick:nil];
     self.item.menu = nil;

@@ -81,11 +81,11 @@ If a model does not support this, the app corrects each movement after macOS mak
 
 ## Language
 
-The apps follow the language of macOS. To choose another one for a single app, add it in System Settings > General > Language & Region > **Applications**, then reopen it.
+The apps open in English. To change to Spanish, choose **Español** at the top right of the window. The window changes at once, the menu bar icon follows, and the choice is remembered.
 
 ## Privacy
 
-The app does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice and a few lines of diagnostics, on your Mac.
+The app does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice, your language and a few lines of diagnostics, on your Mac.
 
 ## Limitations
 
@@ -114,4 +114,4 @@ Before sending a change, build both apps and run their tests. The first one need
 mkdir -p /tmp/snapshots && ./visual/TrackpadVisual.app/Contents/MacOS/TrackpadVisual --snapshot /tmp/snapshots
 ```
 
-To add a language, copy both `es.lproj` folders, translate them, and add the new one to the `cp` line and to `CFBundleLocalizations` in each `build.sh`.
+To add a language, copy both `es.lproj` folders, translate them, add the new one to the `cp` line and to `CFBundleLocalizations` in each `build.sh`, and add it to `Language` in `visual/main.swift`.
