@@ -263,12 +263,15 @@ final class Monitors: ObservableObject {
     @Published var list: [Monitor] = []
     @Published var layout: Layout?
     @Published var error: String?
+    @Published var peek: Preview?
+    private var lastUse = CACurrentMediaTime(), queue: [Preview] = []
     private var custom: [Monitor]?
 
     func start() {
         refresh()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
                                                queue: .main) { [weak self] _ in self?.refresh() }
+        Timer.scheduledTimer(withTimeInterval: 1.6, repeats: true) { [weak self] _ in self?.demo() }
     }
 
     func upcoming() -> [Preview] {
@@ -279,6 +282,20 @@ final class Monitors: ObservableObject {
             if let to = l?.apply(to: list) ?? custom, !Self.same(to, list) { out.append(Preview(layout: l, list: to)) }
         }
         return out
+    }
+
+    private func demo() {
+        if peek == nil {
+            guard list.count > 1, CACurrentMediaTime() - lastUse > 8, windowVisible() else { return }
+            queue = upcoming()
+        }
+        let p = queue.isEmpty ? nil : queue.removeFirst()
+        withAnimation(.easeInOut(duration: 0.35)) { peek = p }
+        if p == nil { lastUse = CACurrentMediaTime() + 12 }
+    }
+    private func used() {
+        lastUse = CACurrentMediaTime(); queue = []
+        if peek != nil { withAnimation(.easeInOut(duration: 0.2)) { peek = nil } }
     }
 
     func refresh() {
@@ -294,6 +311,7 @@ final class Monitors: ObservableObject {
         } else if let l = layout, !Self.same(l.apply(to: now), now) {
             layout = nil
         }
+        if !Self.same(list, now) || list.count != now.count { used() }
         withAnimation { list = now }
         if layout == nil { custom = now }
     }
@@ -309,12 +327,15 @@ final class Monitors: ObservableObject {
         return i < Layout.allCases.count ? Layout.allCases[i] : hasCustom ? nil : Layout.allCases.first
     }
     func cycle() {
-        if let n = upcoming().first, move(n.list) { layout = n.layout }
+        let n = peek ?? upcoming().first
+        used()
+        if let n, move(n.list) { layout = n.layout }
     }
 
-    func touch() { layout = nil; custom = list }
+    func touch() { used(); layout = nil; custom = list }
 
     func drop(_ id: CGDirectDisplayID, at p: CGPoint) {
+        used()
         guard let f = snapped(id, to: p, in: list) else { return }
         let to = anchored(list.map { m in var m = m; if m.id == id { m.frame = f }; return m })
         if move(to) { layout = nil; custom = to }
@@ -420,8 +441,19 @@ struct MonitorsView: View {
                     MonitorEditor(d: d)
                     Button { d.cycle() } label: {
                         VStack(spacing: 8) {
-                            MonitorMap(list: d.list).frame(width: 96, height: 72)
-                            Text(d.layout?.title ?? "Default").font(.callout.bold()).multilineTextAlignment(.center).frame(height: 34)
+                            MonitorMap(list: d.list).frame(width: 96, height: d.peek == nil ? 72 : 46)
+                            Text(d.layout?.title ?? "Default").font(d.peek == nil ? .callout.bold() : .caption.bold())
+                                .multilineTextAlignment(.center).lineLimit(2).frame(height: d.peek == nil ? 34 : 14).minimumScaleFactor(0.7)
+                            if let p = d.peek {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "hand.tap.fill").foregroundStyle(Color.accentColor)
+                                    MonitorMap(list: p.list).frame(width: 78, height: 34).opacity(0.75)
+                                }
+                                .padding(.vertical, 5).frame(maxWidth: .infinity)
+                                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .id(p.title).transition(.opacity)
+                                Text("Clic: \(p.title)").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                            }
                         }
                         .padding(8).frame(width: 140).frame(maxHeight: .infinity)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
@@ -651,6 +683,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let d = Monitors()
         d.list = name == "sin" ? [mac] : [mac, big]
         d.layout = name == "invertido" || name == "ayuda" ? .below : nil
+        if name == "ayuda" { d.peek = d.upcoming().first }
         let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "sin"
         if name == "ayuda" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
