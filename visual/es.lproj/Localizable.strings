@@ -44,6 +44,8 @@
 /* Estado */
 "The utility that inverts the cursor is not running." = "La utilidad que invierte el cursor está cerrada.";
 "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”." = "El cursor va al revés. Renueva el permiso: quita TrackpadInverter con “−” y agrégala con “+”.";
+"The cursor is reversed: the trackpad did not turn. No permission is needed." = "El cursor va al revés: el trackpad no se giró. No hace falta ningún permiso.";
+"Try again" = "Reintentar";
 "The cursor is reversed. If the USB port faces you, click the trackpad." = "El cursor va al revés. Si tienes el USB hacia ti, haz clic en el trackpad.";
 "Working: the cursor follows your finger." = "Funciona: el cursor sigue a tu dedo.";
 "Move a finger on the Magic Trackpad to check it." = "Mueve un dedo en el Magic Trackpad para comprobarlo.";

@@ -37,7 +37,7 @@ Necesitas macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de l
 2. Haz clic en el icono de la barra para abrir la ventana. Con clic derecho puedes salir.
 
 > [!NOTE]
-> El Magic Trackpad con USB-C no necesita ningún permiso. Si un modelo no puede girar su propia superficie, la app pide el de **Accesibilidad** en Ajustes del Sistema > Privacidad y seguridad, y el icono de la barra se ve atenuado hasta que lo activas. En ese caso, quítala con «−» y vuelve a agregarla cada vez que la recompiles.
+> El Magic Trackpad con USB-C no necesita ningún permiso. Si un modelo no puede girar su propia superficie tras varios intentos, la app pide el de **Accesibilidad** en Ajustes del Sistema > Privacidad y seguridad, y el icono de la barra se ve atenuado hasta que lo activas. En ese caso, quítala con «−» y vuelve a agregarla cada vez que la recompiles.
 
 ## Cómo funciona
 
