@@ -287,16 +287,16 @@ static void iconPreview(const char *path) {
 }
 - (void)refresh {
     self.item.button.appearsDisabled = !gTap;
-    self.item.button.toolTip = gTap ? @"Rotated trackpad: active" : @"Accessibility permission missing";
+    self.item.button.toolTip = gTap ? NSLocalizedString(@"Rotated trackpad: active", nil) : NSLocalizedString(@"Accessibility permission missing", nil);
 }
 - (void)clicked {
     NSEvent *e = NSApp.currentEvent;
     if (e.type != NSEventTypeRightMouseUp && !(e.modifierFlags & NSEventModifierFlagControl)) { [self visual]; return; }
     NSMenu *m = [NSMenu new];
-    if (!gTap) [m addItemWithTitle:@"Accessibility permission missing…" action:@selector(permission) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:@"Open Mac Accessibility Widget" action:@selector(visual) keyEquivalent:@""].target = self;
+    if (!gTap) [m addItemWithTitle:NSLocalizedString(@"Accessibility permission missing…", nil) action:@selector(permission) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:NSLocalizedString(@"Open Mac Accessibility Widget", nil) action:@selector(visual) keyEquivalent:@""].target = self;
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:@"Quit" action:@selector(quit) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:NSLocalizedString(@"Quit", nil) action:@selector(quit) keyEquivalent:@""].target = self;
     self.item.menu = m;
     [self.item.button performClick:nil];
     self.item.menu = nil;

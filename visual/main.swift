@@ -61,8 +61,8 @@ enum Touches {
 enum Dir: Int, CaseIterable {
     case right, upRight, up, upLeft, left, downLeft, down, downRight
     var angle: Double { Double(rawValue) * .pi / 4 }
-    var name: String { ["right", "up and right", "up", "up and left", "left",
-                        "down and left", "down", "down and right"][rawValue] }
+    var name: String { [String(localized: "right"), String(localized: "up and right"), String(localized: "up"), String(localized: "up and left"), String(localized: "left"),
+                        String(localized: "down and left"), String(localized: "down"), String(localized: "down and right")][rawValue] }
     var icon: String { ["arrow.right", "arrow.up.right", "arrow.up", "arrow.up.left", "arrow.left",
                         "arrow.down.left", "arrow.down", "arrow.down.right"][rawValue] }
     static func from(_ x: Double, _ y: Double) -> Dir {
@@ -114,7 +114,7 @@ final class Model: ObservableObject {
                 fingers = []; live = nil; hinting = false; lastUse = CACurrentMediaTime(); resetScores()
             }
         }
-        if touches != saved { saved = touches; UserDefaults.standard.set("readings \(touches), fingers \(fingers.count), direction \(live?.name ?? "none")", forKey: "measurement") }
+        if touches != saved { saved = touches; UserDefaults.standard.set("readings \(touches), fingers \(fingers.count), direction \(live.map { "\($0)" } ?? "none")", forKey: "measurement") }
         let now = CACurrentMediaTime()
         if connected, now - lastUse > 8, now - lastHint > 20, windowVisible() { hint() }
         if live != nil, CACurrentMediaTime() - lastMove > 1.2 { live = nil }
@@ -206,9 +206,9 @@ enum Layout: CaseIterable, Identifiable {
     case below, left, right
     var id: Self { self }
     var title: String { switch self {
-        case .below: "Small one below"
-        case .left: "Small one left"
-        case .right: "Small one right" } }
+        case .below: String(localized: "Small one below")
+        case .left: String(localized: "Small one left")
+        case .right: String(localized: "Small one right") } }
 
     func apply(to list: [Monitor]) -> [Monitor] {
         var out = list.sorted { ($0.size, $0.id) < ($1.size, $1.id) }
@@ -344,11 +344,11 @@ final class Monitors: ObservableObject {
     private func move(_ to: [Monitor]) -> Bool {
         var c: CGDisplayConfigRef?
         error = nil
-        guard CGBeginDisplayConfiguration(&c) == .success else { error = "macOS cannot change the monitors right now."; return false }
+        guard CGBeginDisplayConfiguration(&c) == .success else { error = String(localized: "macOS cannot change the monitors right now."); return false }
         for m in to where CGConfigureDisplayOrigin(c, m.id, Int32(m.frame.minX), Int32(m.frame.minY)) != .success {
-            CGCancelDisplayConfiguration(c); error = "Could not move \(m.name)."; return false
+            CGCancelDisplayConfiguration(c); error = String(localized: "Could not move \(m.name)."); return false
         }
-        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = "macOS rejected the arrangement."; return false }
+        guard CGCompleteDisplayConfiguration(c, .permanently) == .success else { error = String(localized: "macOS rejected the arrangement."); return false }
         withAnimation(.easeInOut(duration: 0.3)) { list = to }
         return true
     }
@@ -569,26 +569,26 @@ struct ContentView: View {
 
     var action: String {
         guard let d = m.live, !m.fingers.isEmpty else { return "—" }
-        if m.pressed { return "Drag" }
-        if m.fingers.count == 1 { return "Move cursor" }
-        if m.fingers.count == 2 { return "Scroll" }
-        if d.rawValue % 2 == 1 { return "No diagonal gesture" }
-        return d == .up ? "Mission Control" : d == .down ? "App Exposé" : "Switch desktop"
+        if m.pressed { return String(localized: "Drag") }
+        if m.fingers.count == 1 { return String(localized: "Move cursor") }
+        if m.fingers.count == 2 { return String(localized: "Scroll") }
+        if d.rawValue % 2 == 1 { return String(localized: "No diagonal gesture") }
+        return d == .up ? "Mission Control" : d == .down ? String(localized: "App Exposé") : String(localized: "Switch desktop")
     }
 
     var status: (String, Color, String) {
-        if !m.connected { return ("circle.dotted", .secondary, "Looking for the Magic Trackpad…") }
-        if !m.engineOn { return ("xmark.circle.fill", .red, "The utility that inverts the cursor is not running.") }
+        if !m.connected { return ("circle.dotted", .secondary, String(localized: "Looking for the Magic Trackpad…")) }
+        if !m.engineOn { return ("xmark.circle.fill", .red, String(localized: "The utility that inverts the cursor is not running.")) }
         if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
-            ? "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”."
-            : "The cursor is reversed. If the USB port faces you, click the trackpad.") }
-        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Working: the cursor follows your finger.") }
-        return ("hand.point.up.left", .secondary, "Move a finger on the Magic Trackpad to check it.")
+            ? String(localized: "The cursor is reversed. Renew the permission: remove TrackpadInverter with “−” and add it with “+”.")
+            : String(localized: "The cursor is reversed. If the USB port faces you, click the trackpad.")) }
+        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, String(localized: "Working: the cursor follows your finger.")) }
+        return ("hand.point.up.left", .secondary, String(localized: "Move a finger on the Magic Trackpad to check it."))
     }
 
     func change() { guard m.connected else { return }; withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
 
-    func datum(_ name: String, _ value: String) -> some View {
+    func datum(_ name: LocalizedStringKey, _ value: String) -> some View {
         VStack(spacing: 2) {
             Text(name).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
@@ -602,7 +602,7 @@ struct ContentView: View {
             MonitorsView(d: d)
             Divider()
             HStack { Text("Magic Trackpad").font(.headline); Spacer() }
-            Text(m.live.map { "Moving \($0.name)" } ?? (!m.connected ? "No Magic Trackpad" : m.rotated ? "Inverted" : "Normal")).font(.title2.bold())
+            Text(m.live.map { String(localized: "Moving \($0.name)") } ?? (!m.connected ? String(localized: "No Magic Trackpad") : m.rotated ? String(localized: "Inverted") : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
                     Label("Click the trackpad to rotate it", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
@@ -626,9 +626,9 @@ struct ContentView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
-                .help("Click to switch to \(m.rotated ? "Normal" : "Inverted")")
+                .help("Click to switch to \(m.rotated ? "Normal" : String(localized: "Inverted"))")
                 .accessibilityElement()
-                .accessibilityLabel(Text("Trackpad position: \(m.rotated ? "inverted" : "normal"). Press to change."))
+                .accessibilityLabel(Text("Trackpad position: \(m.rotated ? String(localized: "inverted") : "normal"). Press to change."))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { change() }
                 .disabled(!m.connected)
@@ -657,7 +657,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
-        sub.addItem(withTitle: "Quit Mac Accessibility Widget", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sub.addItem(withTitle: String(localized: "Quit Mac Accessibility Widget"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Mac Accessibility Widget"
@@ -710,9 +710,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     precondition(Monitors.next(after: nil, hasCustom: true) == .below && Monitors.next(after: .right, hasCustom: true) == nil)
     precondition(Monitors.next(after: .right, hasCustom: false) == .below)
     let demo = Monitors(); demo.list = Layout.below.apply(to: [mac, big]); demo.layout = .below
-    precondition(demo.upcoming().map(\.title) == ["Small one left", "Small one right"])
+    precondition(demo.upcoming().map(\.layout) == [.left, .right])
     demo.touch()
-    precondition(demo.upcoming().map(\.title) == ["Small one left", "Small one right"])
+    precondition(demo.upcoming().map(\.layout) == [.left, .right])
     demo.list = [mac, Monitor(id: 2, name: "B", frame: CGRect(x: -466, y: -1080, width: 2560, height: 1080), inches: 29.5, main: false)]
     demo.touch(); precondition(demo.upcoming().count == 3)
     let third = Monitor(id: 3, name: "C", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), inches: 24, main: false)

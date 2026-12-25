@@ -35,6 +35,12 @@ There is only one, and it applies only to the Magic Trackpad:
 | Scroll | Up and down only | Same as macOS |
 | 3- and 4-finger gestures | Both axes | Same as macOS |
 
+## Language
+
+Both apps are available in English and Spanish and follow the language of macOS. To choose another one for a single app, add it in System Settings > General > Language & Region > **Applications**, then reopen it.
+
+The translations are in `es.lproj` (menu bar) and `visual/es.lproj` (window).
+
 ## Limitations
 
 - It uses macOS functions that Apple does not document to recognize the trackpad, read the fingers and invert the gestures. A system update could break them.
