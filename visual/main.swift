@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import IOKit
 
 struct MTTouch {
     var frame: Int32 = 0; var timestamp: Double = 0
@@ -27,27 +28,32 @@ let onContacts: MTCallback = { _, data, n, _, _ in
 }
 
 enum Touches {
-    static var devices: CFArray?
-    static func start() -> Int {
+    private static var known = Set<UInt64>()
+    private static var kept: [CFArray] = []
+    static func scan() -> Int {
         guard let h = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW),
               let l = dlsym(h, "MTDeviceCreateList"), let b = dlsym(h, "MTDeviceIsBuiltIn"),
+              let g = dlsym(h, "MTDeviceGetFamilyID"), let v = dlsym(h, "MTDeviceGetService"),
               let r = dlsym(h, "MTRegisterContactFrameCallback"), let s = dlsym(h, "MTDeviceStart") else { return 0 }
         let list = unsafeBitCast(l, to: (@convention(c) () -> Unmanaged<CFArray>?).self)
         let builtIn = unsafeBitCast(b, to: (@convention(c) (UnsafeRawPointer) -> Bool).self)
+        let family = unsafeBitCast(g, to: (@convention(c) (UnsafeRawPointer, UnsafeMutablePointer<Int32>) -> Int32).self)
+        let service = unsafeBitCast(v, to: (@convention(c) (UnsafeRawPointer) -> io_service_t).self)
         let register = unsafeBitCast(r, to: (@convention(c) (UnsafeRawPointer, MTCallback) -> Void).self)
         let begin = unsafeBitCast(s, to: (@convention(c) (UnsafeRawPointer, Int32) -> Int32).self)
-        typealias Family = @convention(c) (UnsafeRawPointer, UnsafeMutablePointer<Int32>) -> Int32
-        let family = dlsym(h, "MTDeviceGetFamilyID").map { unsafeBitCast($0, to: Family.self) }
         guard let arr = list()?.takeRetainedValue() else { return 0 }
-        devices = arr
-        var found = 0
+        var found = 0, isNew = false
         for i in 0..<CFArrayGetCount(arr) {
             guard let d = CFArrayGetValueAtIndex(arr, i), !builtIn(d) else { continue }
-            var id: Int32 = 0
-            if let family { _ = family(d, &id) }
-            if id == 0x70 { continue }
-            register(d, onContacts); _ = begin(d, 0); found += 1
+            var f: Int32 = 0; _ = family(d, &f)
+            if f == 0x70 { continue }
+            found += 1
+            var id: UInt64 = 0; IORegistryEntryGetRegistryEntryID(service(d), &id)
+            guard known.insert(id).inserted else { continue }
+            isNew = true
+            register(d, onContacts); _ = begin(d, 0)
         }
+        if isNew { kept.append(arr) }
         return found
     }
 }
@@ -73,7 +79,7 @@ final class Model: ObservableObject {
     @Published var tilt = 0.0
     @Published var hinting = false
     private var lastUse = CACurrentMediaTime(), lastHint = 0.0
-    private var touches = 0, saved = 0
+    private var touches = 0, saved = 0, ticks = 0
     @Published var fingers: [Finger] = []
     @Published var pressed = false
     @Published var engineOn = false
@@ -92,7 +98,7 @@ final class Model: ObservableObject {
 
     func start() {
         load()
-        connected = Touches.start() > 0
+        connected = Touches.scan() > 0
         engineOn = !engines.isEmpty
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
     }
@@ -100,10 +106,17 @@ final class Model: ObservableObject {
     private func tick() {
         let on = !engines.isEmpty
         if on != engineOn { engineOn = on; resetScores() }
-        if !connected { connected = Touches.start() > 0 }
+        ticks += 1
+        if ticks % 4 == 0 {
+            let c = Touches.scan() > 0
+            if c != connected {
+                withAnimation { connected = c }
+                fingers = []; live = nil; hinting = false; lastUse = CACurrentMediaTime(); resetScores()
+            }
+        }
         if touches != saved { saved = touches; UserDefaults.standard.set("lecturas \(touches), dedos \(fingers.count), hacia \(live?.name ?? "ninguna")", forKey: "medicion") }
         let now = CACurrentMediaTime()
-        if now - lastUse > 8, now - lastHint > 20, windowVisible() { hint() }
+        if connected, now - lastUse > 8, now - lastHint > 20, windowVisible() { hint() }
         if live != nil, CACurrentMediaTime() - lastMove > 1.2 { live = nil }
     }
 
@@ -267,16 +280,16 @@ struct ContentView: View {
     }
 
     var status: (String, Color, String) {
+        if !m.connected { return ("circle.dotted", .secondary, "Buscando el Magic Trackpad…") }
         if !m.engineOn { return ("xmark.circle.fill", .red, "La utilidad que invierte el cursor está cerrada.") }
         if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
             ? "El cursor va al revés. Renueva el permiso: quita TrackpadInvertido con “−” y agrégala con “+”."
             : "El cursor va al revés. Si tienes el USB hacia ti, haz clic en el trackpad.") }
         if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Funciona: el cursor sigue a tu dedo.") }
-        if !m.connected { return ("questionmark.circle", .secondary, "No encuentro el Magic Trackpad. Enciéndelo o vuelve a conectarlo.") }
         return ("hand.point.up.left", .secondary, "Mueve un dedo en el Magic Trackpad para comprobarlo.")
     }
 
-    func change() { withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
+    func change() { guard m.connected else { return }; withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
 
     func datum(_ name: String, _ value: String) -> some View {
         VStack(spacing: 2) {
@@ -289,17 +302,28 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
+            Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (!m.connected ? "Sin Magic Trackpad" : m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
             Group {
                 if m.hinting {
                     Label("Haz clic en el trackpad para girarlo", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
-                } else {
+                } else if m.connected {
                     Text(m.rotated ? "Invertido: USB hacia ti" : "Normal: USB hacia el fondo").foregroundStyle(.secondary)
                 }
             }
             .font(.callout).frame(height: 20)
             PadView(angle: (m.rotated ? 180 : 0) + m.tilt, dir: m.live, fingers: m.fingers)
                 .frame(width: 460, height: 350)
+                .saturation(m.connected ? 1 : 0).opacity(m.connected ? 1 : 0.12)
+                .overlay {
+                    if !m.connected {
+                        VStack(spacing: 8) {
+                            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 34))
+                            Text("Conecta tu Magic Trackpad").font(.headline)
+                            Text("Enciéndelo o conéctalo por USB").font(.callout).foregroundStyle(.secondary)
+                        }
+                        .offset(y: -28)
+                    }
+                }
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
                 .help("Haz clic para cambiar a \(m.rotated ? "Normal" : "Invertido")")
@@ -307,16 +331,19 @@ struct ContentView: View {
                 .accessibilityLabel(Text("Trackpad en posición \(m.rotated ? "invertida" : "normal"). Pulsa para cambiar."))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { change() }
+                .disabled(!m.connected)
             HStack {
                 datum("Dirección", m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
                 datum("Dedos", m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
                 datum("Acción", action)
             }
+            .opacity(m.connected ? 1 : 0.3)
             let s = status
             HStack(spacing: 8) {
                 Image(systemName: s.0).foregroundStyle(s.1)
                 Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
-                if !m.engineOn { Button("Abrir") { m.launchEngine(tries: 0) } }
+                if !m.connected { EmptyView() }
+                else if !m.engineOn { Button("Abrir") { m.launchEngine(tries: 0) } }
                 else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button("Abrir Accesibilidad") { m.openAccessibility() } }
             }
             .frame(height: 40)
@@ -348,9 +375,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
 @MainActor func snapshot(_ dirPath: String) {
     let cases: [(String, Bool, Dir?, [Finger])] = [
-        ("normal", false, nil, []), ("ayuda", true, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+        ("normal", false, nil, []), ("ayuda", true, nil, []), ("sin", true, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
-        let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = true
+        let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = name != "sin"
         if name == "ayuda" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
         let r = ImageRenderer(content: ContentView(m: m).background(Color(nsColor: .windowBackgroundColor)))
@@ -372,7 +399,7 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
     MainActor.assumeIsolated { snapshot(CommandLine.arguments[2]) }
 } else if CommandLine.arguments.last == "--probe" {
     let m = Model(); m.load()
-    print("trackpads externos: \(Touches.start()), invertido: \(m.rotated), motor abierto: \(!m.engines.isEmpty)")
+    print("trackpads externos: \(Touches.scan()), invertido: \(m.rotated), motor abierto: \(!m.engines.isEmpty)")
 } else {
     let delegate = Delegate()
     app.delegate = delegate
