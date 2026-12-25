@@ -9,7 +9,7 @@ cat > $A/Contents/Info.plist <<'P'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.trackpadvisual</string>
-<key>CFBundleName</key><string>Trackpad Visual</string>
+<key>CFBundleName</key><string>Mac Accessibility Widget</string>
 <key>CFBundleExecutable</key><string>TrackpadVisual</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>

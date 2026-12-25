@@ -1,11 +1,11 @@
-# Better Magic Trackpad Orientation (MyTrackpad)
+# Mac Accessibility Widget
 
 Usa el Magic Trackpad girado 180° en macOS, con el puerto USB hacia ti y el lado delgado hacia el fondo.
 
 Son dos apps pequeñas:
 
 - **TrackpadInvertido**: vive en la barra de menús e invierte el cursor y los gestos de 3 y 4 dedos, solo para el Magic Trackpad externo. El trackpad integrado y los ratones no cambian.
-- **Trackpad Visual**: dibuja el trackpad en semi-3D, muestra con flechas hacia dónde te mueves y comprueba que el cursor siga a tu dedo. También ordena los monitores. Se abre con un clic en el icono de la barra.
+- **Mac Accessibility Widget**: dibuja el trackpad en semi-3D, muestra con flechas hacia dónde te mueves y comprueba que el cursor siga a tu dedo. También ordena los monitores. Se abre con un clic en el icono de la barra.
 
 ## Instalar
 
@@ -15,13 +15,13 @@ Necesita macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de l�
 ./build.sh && ./visual/build.sh && open TrackpadInvertido.app
 ```
 
-Después agrega `TrackpadInvertido.app` en Ajustes del Sistema > Privacidad y seguridad > **Accesibilidad**. El icono de la barra se ve atenuado hasta que tiene el permiso. Trackpad Visual no lo necesita.
+Después agrega `TrackpadInvertido.app` en Ajustes del Sistema > Privacidad y seguridad > **Accesibilidad**. El icono de la barra se ve atenuado hasta que tiene el permiso. Mac Accessibility Widget no lo necesita.
 
-> Cada vez que recompiles TrackpadInvertido, quítala de Accesibilidad con «−» y vuelve a agregarla. macOS la trata como una app nueva. Recompilar solo Trackpad Visual no afecta al permiso.
+> Cada vez que recompiles TrackpadInvertido, quítala de Accesibilidad con «−» y vuelve a agregarla. macOS la trata como una app nueva. Recompilar solo Mac Accessibility Widget no afecta al permiso.
 
 ## Uso
 
-- **Clic en el icono de la barra:** abre Trackpad Visual. **Clic derecho:** menú con «Salir».
+- **Clic en el icono de la barra:** abre Mac Accessibility Widget. **Clic derecho:** menú con «Salir».
 - **Clic en el dibujo del trackpad:** cambia entre *Invertido* (USB hacia ti) y *Normal*.
 - **Monitores:** arrástralos en el mapa, o pulsa el botón de la derecha para recorrer los formatos. Tu orden se conserva como *Default* mientras la app esté abierta.
 

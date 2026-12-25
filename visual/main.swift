@@ -657,10 +657,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu()
-        sub.addItem(withTitle: "Salir de Trackpad Visual", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sub.addItem(withTitle: "Salir de Mac Accessibility Widget", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = sub; menu.addItem(item); NSApp.mainMenu = menu
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Trackpad Visual"
+        window.title = "Mac Accessibility Widget"
         window.contentViewController = NSHostingController(rootView: ContentView(m: Model.shared, d: Monitors.shared))
         window.acceptsMouseMovedEvents = true
         window.center(); window.makeKeyAndOrderFront(nil)
