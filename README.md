@@ -26,18 +26,29 @@ Turn a Magic Trackpad 180°, so that the USB port faces you, and macOS moves eve
 
 You need macOS 14 or later, a Mac with Apple Silicon and the Xcode command line tools (`xcode-select --install`).
 
-1. Download and build:
+```bash
+git clone https://github.com/diego-rojas-gonzalez/mac-accessibility-widget.git
+cd mac-accessibility-widget
+./install.sh
+```
 
-   ```bash
-   git clone https://github.com/diego-rojas-gonzalez/mac-accessibility-widget.git
-   cd mac-accessibility-widget
-   ./build.sh && ./visual/build.sh && open TrackpadInverter.app
-   ```
+It builds the app, puts it in `~/Applications`, opens it and adds the `trackpad` command in `~/.local/bin`. It does not ask for an administrator password. Run it again to update.
 
-2. Click the menu bar icon to open the window. Right-click it to quit.
+Click the menu bar icon to open the window. Right-click it to quit.
+
+### The `trackpad` command
+
+| Command | What it does |
+|---|---|
+| `trackpad on` | Inverts the trackpad (USB towards you) |
+| `trackpad off` | Back to normal (USB away from you) |
+| `trackpad status` | Shows the mode, the trackpad and the permission |
+| `trackpad setup` | Checks the permission, and asks for it only if your trackpad needs it |
+| `trackpad login on` / `off` | Opens the app at login, or not |
+| `trackpad uninstall` | Turns the trackpad back and removes the app, its settings and its permission |
 
 > [!NOTE]
-> The Magic Trackpad with USB-C needs no permission. If a model cannot turn its own surface after several tries, the app asks for **Accessibility** in System Settings > Privacy & Security, and the menu bar icon stays dimmed until you turn it on. In that case, remove the app with “−” and add it again every time you rebuild it.
+> The Magic Trackpad with USB-C needs no permission. If a model cannot turn its own surface after several tries, the app needs **Accessibility**, and the menu bar icon stays dimmed until it has it. Only you can grant it: `trackpad setup` opens the right place in System Settings. Run it again after every update.
 
 ## How it works
 
@@ -65,7 +76,7 @@ The app does not listen to the keyboard, and the code makes no network connectio
 
 - It uses macOS functions that Apple does not document to recognize the trackpad, read the fingers and turn its surface. A system update could break them.
 - It has only been tried with the USB-C Magic Trackpad over Bluetooth.
-- It does not open automatically at login.
+- It does not open at login unless you run `trackpad login on`.
 
 ## Contributing
 
@@ -74,11 +85,13 @@ Issues and pull requests are welcome. Reports from other macOS versions and Magi
 | Path | What it is |
 |---|---|
 | `main.m` | **TrackpadInverter**, the menu bar app that inverts the movements |
+| `command.m` | The `trackpad` command |
+| `install.sh` | Builds and installs everything |
 | `visual/main.swift` | **Mac Accessibility Widget**, the window |
 | `es.lproj`, `visual/es.lproj` | Spanish translations; English is in the code |
 | `diagnostics/record.c` | Cursor position recorder, to look for jumps |
 
-Before sending a change, build both apps and run their tests. The first one needs a Magic Trackpad connected:
+Before sending a change, build both apps (`./build.sh && ./visual/build.sh`) and run their tests. The first one needs a Magic Trackpad connected:
 
 ```bash
 ./TrackpadInverter.app/Contents/MacOS/TrackpadInverter --test

@@ -111,7 +111,6 @@ final class Model: ObservableObject {
 
     func load() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        rotated = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
         readEngine()
         let code = CFPreferencesCopyAppValue("language" as CFString, Self.engineID as CFString) as? String
         Language.current = code.flatMap(Language.init(rawValue:)) ?? .en
@@ -121,6 +120,9 @@ final class Model: ObservableObject {
     private func readEngine() {
         func flag(_ key: String) -> Bool { CFPreferencesCopyAppValue(key as CFString, Self.engineID as CFString) as? Bool ?? false }
         turned = flag("turned")
+        // The mode can also change from the terminal.
+        let r = CFPreferencesCopyAppValue("inverted" as CFString, Self.engineID as CFString) as? Bool ?? true
+        if r != rotated { withAnimation(.easeInOut(duration: 0.7)) { rotated = r }; resetScores() }
         let n = flag("needsAccessibility")
         if n != needsAccessibility { needsAccessibility = n }
     }
@@ -136,6 +138,7 @@ final class Model: ObservableObject {
         load()
         connected = Touches.scan() > 0
         engineOn = !engines.isEmpty
+        if !engineOn && installedEngine != nil { launchEngine(tries: 0) }
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
     }
 
@@ -216,7 +219,10 @@ final class Model: ObservableObject {
         rotated.toggle()
         CFPreferencesSetAppValue("inverted" as CFString, rotated as CFBoolean, Self.engineID as CFString)
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        restartEngine()
+        resetScores()
+        if engines.isEmpty { launchEngine(tries: 0); return }
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name(Self.engineID + ".changed"), object: nil, userInfo: nil, deliverImmediately: true)
     }
 
     func restartEngine() {
@@ -225,12 +231,18 @@ final class Model: ObservableObject {
         launchEngine(tries: 20)
     }
 
+    /// install.sh puts the engine inside this app.
+    var installedEngine: URL? {
+        let u = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/TrackpadInverter.app")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
     func launchEngine(tries: Int) {
         if !engines.isEmpty && tries > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.launchEngine(tries: tries - 1) }
             return
         }
-        let url = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        let url = installedEngine ?? Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("TrackpadInverter.app")
         let c = NSWorkspace.OpenConfiguration(); c.activates = false
         NSWorkspace.shared.openApplication(at: url, configuration: c)

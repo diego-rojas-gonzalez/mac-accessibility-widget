@@ -1,4 +1,4 @@
-#import <Cocoa/Cocoa.h>
+#import "shared.h"
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
@@ -111,6 +111,8 @@ static BOOL (*gOrient)(const void *, int, BOOL) = orient;
 static void publish(BOOL turned) {
     [NSUserDefaults.standardUserDefaults setBool:turned forKey:@"turned"];
     [NSUserDefaults.standardUserDefaults setBool:gNeedsTap forKey:@"needsAccessibility"];
+    [NSUserDefaults.standardUserDefaults setBool:gPads.count > 0 forKey:@"connected"];
+    [NSUserDefaults.standardUserDefaults setBool:gTries == 0 || gNeedsTap forKey:@"settled"];
 }
 static void orientPads(void);
 static void retryLater(double seconds) {
@@ -258,7 +260,7 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
 }
 
 // The language is chosen in the window. English is in the code; the others live in <code>.lproj.
-static NSString *tr(NSString *key) {
+NSString *tr(NSString *key) {
     NSString *code = [NSUserDefaults.standardUserDefaults stringForKey:@"language"] ?: @"en";
     NSString *path = [NSBundle.mainBundle pathForResource:code ofType:@"lproj"];
     return path ? [[NSBundle bundleWithPath:path] localizedStringForKey:key value:key table:nil] : key;
@@ -306,7 +308,19 @@ static void iconPreview(const char *path) {
 @property dispatch_source_t term;
 @end
 @implementation App
+// The window and the `trackpad` command change the mode without restarting the app.
+- (void)modeChanged:(NSNotification *)n {
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+    gInverted = [NSUserDefaults.standardUserDefaults boolForKey:@"inverted"];
+    dispatch_async(padQueue(), ^{ gTries = 0; orientPads(); });
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
+    // Two copies would undo each other's work, so the newest one stays.
+    NSString *me = NSBundle.mainBundle.bundleIdentifier;
+    for (NSRunningApplication *r in othersRunning(me)) [r terminate];
+    for (int i = 0; i < 50 && othersRunning(me).count; i++) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(modeChanged:)
+        name:[me stringByAppendingString:@".changed"] object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
     [u registerDefaults:@{@"inverted": @YES}];
     gInverted = [u boolForKey:@"inverted"];
@@ -353,6 +367,8 @@ static void iconPreview(const char *path) {
             CFRelease(s);
         }
     }
+    static int allowed = -1;
+    if (allowed != (gTap != NULL)) [NSUserDefaults.standardUserDefaults setBool:(allowed = gTap != NULL) forKey:@"permission"];
     [self refresh];
     [self performSelector:@selector(start) withObject:nil afterDelay:2];
 }
@@ -373,7 +389,7 @@ static void iconPreview(const char *path) {
     self.item.menu = nil;
 }
 - (void)visual {
-    NSURL *u = [NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent
+    NSURL *u = containerApp() ?: [NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent
         URLByAppendingPathComponent:@"visual/Mac Accessibility Widget.app"];
     [NSWorkspace.sharedWorkspace openApplicationAtURL:u configuration:NSWorkspaceOpenConfiguration.configuration
         completionHandler:^(NSRunningApplication *a, NSError *e) {
@@ -433,7 +449,7 @@ static int selfTest(void) {
     CHECK(decide(-1, 10, 9.9, 1, 9.9, 0) == 1);
     CHECK(decide(0, 10, 9.9, 1, 0, 0) == 0);
     CHECK(listenToPads(NO) == 1);
-    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryWithValuesForKeys:@[@"turned", @"needsAccessibility"]];
+    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryWithValuesForKeys:@[@"turned", @"needsAccessibility", @"connected", @"settled"]];
     gOrient = fakeOrient; gInverted = YES;
     gAnswersAfter = 3; usePads([@{@1: NSObject.new} mutableCopy]);
     CHECK(!gNeedsTap); // still waking up
@@ -465,6 +481,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1 && !strcmp(argv[1], "--test")) return selfTest();
         if (argc > 2 && !strcmp(argv[1], "--icon")) { iconPreview(argv[2]); return 0; }
+        if (argc > 1 && argv[1][0] != '-') return command(argc, argv);
         App *d = [App new];
         NSApplication.sharedApplication.delegate = d;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
