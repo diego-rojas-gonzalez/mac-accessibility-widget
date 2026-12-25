@@ -1,48 +1,50 @@
 # Mac Accessibility Widget
 
-Usa el Magic Trackpad girado 180° en macOS, con el puerto USB hacia ti y el lado delgado hacia el fondo.
+Use a Magic Trackpad rotated 180° on macOS, with the USB port facing you and the thin edge facing away.
 
-Son dos apps pequeñas:
+It consists of two small apps:
 
-- **TrackpadInvertido**: vive en la barra de menús e invierte el cursor y los gestos de 3 y 4 dedos, solo para el Magic Trackpad externo. El trackpad integrado y los ratones no cambian.
-- **Mac Accessibility Widget**: dibuja el trackpad en semi-3D, muestra con flechas hacia dónde te mueves y comprueba que el cursor siga a tu dedo. También ordena los monitores. Se abre con un clic en el icono de la barra.
+- **TrackpadInverter**: lives in the menu bar and inverts the cursor, vertical scrolling and 3- and 4-finger gestures, only for the external Magic Trackpad. The built-in trackpad and mice are left alone.
+- **Mac Accessibility Widget** (`TrackpadVisual.app`): draws the trackpad in semi-3D, shows your fingers and the direction you are moving in, and checks that the cursor follows your finger. It also arranges your monitors. Open it by clicking the menu bar icon.
 
-## Instalar
+## Install
 
-Necesita macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`).
+Requires macOS 14 or later, a Mac with Apple Silicon and the Xcode command line tools (`xcode-select --install`).
 
 ```bash
-./build.sh && ./visual/build.sh && open TrackpadInvertido.app
+./build.sh && ./visual/build.sh && open TrackpadInverter.app
 ```
 
-Después agrega `TrackpadInvertido.app` en Ajustes del Sistema > Privacidad y seguridad > **Accesibilidad**. El icono de la barra se ve atenuado hasta que tiene el permiso. Mac Accessibility Widget no lo necesita.
+Then add `TrackpadInverter.app` in System Settings > Privacy & Security > **Accessibility**. The menu bar icon stays dimmed until it has the permission. The window app does not need it.
 
-> Cada vez que recompiles TrackpadInvertido, quítala de Accesibilidad con «−» y vuelve a agregarla. macOS la trata como una app nueva. Recompilar solo Mac Accessibility Widget no afecta al permiso.
+> Every time you rebuild TrackpadInverter, remove it from Accessibility with “−” and add it again. macOS treats it as a new app. Rebuilding only the window app does not affect the permission.
 
-## Uso
+## Usage
 
-- **Clic en el icono de la barra:** abre Mac Accessibility Widget. **Clic derecho:** menú con «Salir».
-- **Clic en el dibujo del trackpad:** cambia entre *Invertido* (USB hacia ti) y *Normal*.
-- **Monitores:** arrástralos en el mapa, o pulsa el botón de la derecha para recorrer los formatos. Tu orden se conserva como *Default* mientras la app esté abierta.
+- **Click the menu bar icon:** opens the window. **Right-click:** menu with “Quit”.
+- **Click the trackpad drawing:** switches between *Inverted* (USB towards you) and *Normal*.
+- **Monitors:** drag them on the map, or press the button on the right to cycle through the layouts. Your own arrangement is kept as *Default* while the app is open.
 
-## Configuración
+## Configuration
 
-Hay una sola, y se aplica únicamente al Magic Trackpad:
+There is only one, and it applies only to the Magic Trackpad:
 
-| | Invertido | Normal |
+| | Inverted | Normal |
 |---|---|---|
-| Mover y arrastrar | Los dos ejes | Como en macOS |
-| Scroll | Solo arriba y abajo | Como en macOS |
-| Gestos de 3 y 4 dedos | Los dos ejes | Como en macOS |
+| Move and drag | Both axes | Same as macOS |
+| Scroll | Up and down only | Same as macOS |
+| 3- and 4-finger gestures | Both axes | Same as macOS |
 
-## Limitaciones
+## Limitations
 
-- Usa funciones de macOS no documentadas por Apple para reconocer el trackpad, leer los dedos e invertir los gestos. Una actualización del sistema podría romperlas.
-- En movimientos largos y rápidos puede verse un segundo cursor. `diagnostico/registrar.c` sirve para investigarlo.
-- No se abre sola al iniciar sesión.
+- It uses macOS functions that Apple does not document to recognize the trackpad, read the fingers and invert the gestures. A system update could break them.
+- A second cursor may appear during long, fast movements. `diagnostics/record.c` helps investigate it.
+- It does not open automatically at login.
 
-## Pruebas
+## Tests
+
+With a Magic Trackpad connected:
 
 ```bash
-./TrackpadInvertido.app/Contents/MacOS/TrackpadInvertido --test
+./TrackpadInverter.app/Contents/MacOS/TrackpadInverter --test
 ```
