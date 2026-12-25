@@ -1,33 +1,72 @@
+<div align="center">
+
+<img src="gifs/en/1-either-way-round.gif" width="760" alt="The same finger gesture moves the cursor the same way with the USB port away from you or towards you">
+
 # Mac Accessibility Widget
 
-Use a Magic Trackpad rotated 180° on macOS, with the USB port facing you and the thin edge facing away.
+**Use your Magic Trackpad either way round.**
 
-It consists of two small apps:
+macOS 14+ · Apple Silicon · English and Spanish
 
-- **TrackpadInverter**: lives in the menu bar and inverts the cursor, vertical scrolling and 3- and 4-finger gestures, only for the external Magic Trackpad. The built-in trackpad and mice are left alone.
-- **Mac Accessibility Widget** (`TrackpadVisual.app`): draws the trackpad in semi-3D, shows your fingers and the direction you are moving in, and checks that the cursor follows your finger. It also arranges your monitors. Open it by clicking the menu bar icon.
+**English** · [Español](README.es.md)
+
+</div>
+
+Turn a Magic Trackpad 180°, so that the USB port faces you, and macOS moves everything backwards. This app fixes that: one click tells it which way round the trackpad sits, and the cursor follows your finger again.
+
+<img src="gifs/en/2-without-the-app.gif" width="640" alt="Without the app, the cursor moves the opposite way to the finger">
+
+## Features
+
+### Switch sides with one click
+
+Click the drawing of the trackpad to change between *Inverted* (USB towards you) and *Normal*. Only the external Magic Trackpad changes: the built-in trackpad and mice are left alone.
+
+<img src="gifs/en/3-rotate.gif" width="640" alt="Clicking the drawing rotates the trackpad between Normal and Inverted">
+
+### Move and drag
+
+The window shows your fingers and the direction you are moving in, and checks that the cursor really follows you.
+
+<img src="gifs/en/4-move-and-drag.gif" width="640" alt="One finger moves the cursor and drags a window">
+
+### Scroll
+
+<img src="gifs/en/5-scroll.gif" width="640" alt="Two fingers scroll a page up and down">
+
+### Gestures with 3 and 4 fingers
+
+Mission Control, App Exposé and switching desktops follow your swipe.
+
+<img src="gifs/en/6-gestures.gif" width="640" alt="Three fingers open Mission Control, switch desktop and open App Exposé">
+
+### Arrange your monitors
+
+Drag them on the map, or press the button to cycle through the layouts. Your own arrangement is kept as *Default* while the app is open.
+
+<img src="gifs/en/7-monitors.gif" width="640" alt="Monitors being arranged with the layout button and by dragging">
+
+<sub>The GIFs are illustrated animations. [See the full tour](gifs/en/0-full.gif) (4.6 MB).</sub>
 
 ## Install
 
-Requires macOS 14 or later, a Mac with Apple Silicon and the Xcode command line tools (`xcode-select --install`).
+You need macOS 14 or later, a Mac with Apple Silicon and the Xcode command line tools (`xcode-select --install`).
 
-```bash
-./build.sh && ./visual/build.sh && open TrackpadInverter.app
-```
+1. Download and build:
 
-Then add `TrackpadInverter.app` in System Settings > Privacy & Security > **Accessibility**. The menu bar icon stays dimmed until it has the permission. The window app does not need it.
+   ```bash
+   git clone https://github.com/diego-rojas-gonzalez/mac-accessibility-widget.git
+   cd mac-accessibility-widget
+   ./build.sh && ./visual/build.sh && open TrackpadInverter.app
+   ```
 
-> Every time you rebuild TrackpadInverter, remove it from Accessibility with “−” and add it again. macOS treats it as a new app. Rebuilding only the window app does not affect the permission.
+2. Turn on `TrackpadInverter.app` in System Settings > Privacy & Security > **Accessibility**. The menu bar icon stays dimmed until it has the permission.
+3. Click the menu bar icon to open the window. Right-click it to quit.
 
-## Usage
+> [!NOTE]
+> Every time you rebuild TrackpadInverter, remove it from Accessibility with “−” and add it again: macOS treats it as a new app. Rebuilding only the window does not affect the permission.
 
-- **Click the menu bar icon:** opens the window. **Right-click:** menu with “Quit”.
-- **Click the trackpad drawing:** switches between *Inverted* (USB towards you) and *Normal*.
-- **Monitors:** drag them on the map, or press the button on the right to cycle through the layouts. Your own arrangement is kept as *Default* while the app is open.
-
-## Configuration
-
-There is only one, and it applies only to the Magic Trackpad:
+## What it inverts
 
 | | Inverted | Normal |
 |---|---|---|
@@ -37,9 +76,11 @@ There is only one, and it applies only to the Magic Trackpad:
 
 ## Language
 
-Both apps are available in English and Spanish and follow the language of macOS. To choose another one for a single app, add it in System Settings > General > Language & Region > **Applications**, then reopen it.
+The apps follow the language of macOS. To choose another one for a single app, add it in System Settings > General > Language & Region > **Applications**, then reopen it.
 
-The translations are in `es.lproj` (menu bar) and `visual/es.lproj` (window).
+## Privacy
+
+The Accessibility permission lets the app correct the movements of the pointer. It does not listen to the keyboard, and the code makes no network connections. It only saves your Normal or Inverted choice and a line of diagnostic counters, on your Mac.
 
 ## Limitations
 
@@ -47,10 +88,25 @@ The translations are in `es.lproj` (menu bar) and `visual/es.lproj` (window).
 - A second cursor may appear during long, fast movements. `diagnostics/record.c` helps investigate it.
 - It does not open automatically at login.
 
-## Tests
+## Contributing
 
-With a Magic Trackpad connected:
+Issues and pull requests are welcome. Reports from other macOS versions and Magic Trackpad models are especially useful.
+
+| Path | What it is |
+|---|---|
+| `main.m` | **TrackpadInverter**, the menu bar app that inverts the movements |
+| `visual/main.swift` | **Mac Accessibility Widget**, the window |
+| `es.lproj`, `visual/es.lproj` | Spanish translations; English is in the code |
+| `diagnostics/record.c` | Cursor position recorder |
+
+Before sending a change, build both apps and run their tests. The first one needs a Magic Trackpad connected:
 
 ```bash
 ./TrackpadInverter.app/Contents/MacOS/TrackpadInverter --test
 ```
+
+```bash
+mkdir -p /tmp/snapshots && ./visual/TrackpadVisual.app/Contents/MacOS/TrackpadVisual --snapshot /tmp/snapshots
+```
+
+To add a language, copy both `es.lproj` folders, translate them, and add the new one to the `cp` line and to `CFBundleLocalizations` in each `build.sh`.
