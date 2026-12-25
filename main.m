@@ -3,15 +3,15 @@
 #import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
 
-static BOOL gCurX = YES, gCurY = YES, gScrV = NO, gScrH = NO, gScrollIsOurs = NO;
-static BOOL gGestures = YES, gOurs = NO;
+static BOOL gInverted = YES, gScrollIsOurs = NO;
+static BOOL gOurs = NO;
 static CFMachPortRef gTap;
 static CGPoint gLast;
 static CFAbsoluteTime gLastTime;
-static NSString *gDevice = @"ninguno todavía";
 
 static double motion(double loc, double prev, double delta) {
     double d = loc - prev;
+    if (d == 0) return delta;
     return fabs(d - delta) <= 1.5 ? d : delta;
 }
 
@@ -26,9 +26,7 @@ static CGPoint clampTo(CGPoint p, const CGRect *r, int n) {
     return best;
 }
 
-static CGPoint target(CGPoint prev, double mx, double my, BOOL ours) {
-    return CGPointMake(prev.x + (ours && gCurX ? -mx : mx), prev.y + (ours && gCurY ? -my : my));
-}
+static CGPoint target(CGPoint prev, double mx, double my) { return CGPointMake(prev.x - mx, prev.y - my); }
 
 static CGPoint clampToScreens(CGPoint p) {
     CGDirectDisplayID ids[16]; uint32_t n = 0; CGRect r[16];
@@ -73,27 +71,13 @@ static int deviceKind(CGEventRef e) {
     return kind;
 }
 
-static void note(int k) {
-    gDevice = k == 1 ? @"Magic Trackpad" : k == 0 ? @"otro (no se invierte)" : @"no identificado (se invierte)";
-}
-
 static void invertScroll(CGEventRef e) {
-    BOOL inv[] = { gScrV, gScrH };
-    CGEventField d[] = { kCGScrollWheelEventDeltaAxis1, kCGScrollWheelEventDeltaAxis2 };
-    CGEventField p[] = { kCGScrollWheelEventPointDeltaAxis1, kCGScrollWheelEventPointDeltaAxis2 };
-    CGEventField f[] = { kCGScrollWheelEventFixedPtDeltaAxis1, kCGScrollWheelEventFixedPtDeltaAxis2 };
-    int64_t dv[2], pv[2]; double fv[2];
-    for (int i = 0; i < 2; i++) {
-        dv[i] = CGEventGetIntegerValueField(e, d[i]);
-        pv[i] = CGEventGetIntegerValueField(e, p[i]);
-        fv[i] = CGEventGetDoubleValueField(e, f[i]);
-    }
-    for (int i = 0; i < 2; i++) {
-        int g = inv[i] ? -1 : 1;
-        CGEventSetIntegerValueField(e, d[i], g * dv[i]);
-        CGEventSetDoubleValueField(e, f[i], g * fv[i]);
-        CGEventSetIntegerValueField(e, p[i], g * pv[i]);
-    }
+    int64_t d = CGEventGetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1);
+    int64_t p = CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1);
+    double f = CGEventGetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis1);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1, -d);
+    CGEventSetDoubleValueField(e, kCGScrollWheelEventFixedPtDeltaAxis1, -f);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1, -p);
 }
 
 enum { kGestureEvent = 30, kGestureType = 110, kDockSwipe = 23, kSwipeAxis = 123,
@@ -128,20 +112,19 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
         if (CGEventGetIntegerValueField(e, kCGScrollWheelEventMomentumPhase) == 0) {
             gScrollIsOurs = k == 1 || (k == -1 && CGEventGetIntegerValueField(e, kCGScrollWheelEventIsContinuous));
         }
-        if ((gScrV || gScrH) && gScrollIsOurs) invertScroll(e);
+        if (gInverted && gScrollIsOurs) invertScroll(e);
         return e;
     }
     if (type == (CGEventType)kGestureEvent) {
-        if (gGestures && (k == 1 || (k == -1 && gOurs))) invertSwipe(e);
+        if (gInverted && (k == 1 || (k == -1 && gOurs))) invertSwipe(e);
         return e;
     }
     if (isClick(type)) {
-        if ((gCurX || gCurY) && k != 0 && gOurs && CFAbsoluteTimeGetCurrent() - gLastTime < 1) CGEventSetLocation(e, gLast);
+        if (gInverted && k != 0 && gOurs && CFAbsoluteTimeGetCurrent() - gLastTime < 1) CGEventSetLocation(e, gLast);
         return e;
     }
-    note(k);
     gOurs = k != 0;
-    if (!(gCurX || gCurY) || k == 0) return e;
+    if (!gInverted || k == 0) return e;
 
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     CGPoint prev = gLast;
@@ -154,12 +137,12 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
     double dy = CGEventGetDoubleValueField(e, kCGMouseEventDeltaY);
     double mx = motion(loc.x, prev.x, dx);
     double my = motion(loc.y, prev.y, dy);
-    CGPoint to = clampToScreens(target(prev, mx, my, k != 0));
+    CGPoint to = clampToScreens(target(prev, mx, my));
     CGWarpMouseCursorPosition(to);
     CGAssociateMouseAndMouseCursorPosition(true);
     CGEventSetLocation(e, to);
-    CGEventSetDoubleValueField(e, kCGMouseEventDeltaX, k != 0 && gCurX ? -dx : dx);
-    CGEventSetDoubleValueField(e, kCGMouseEventDeltaY, k != 0 && gCurY ? -dy : dy);
+    CGEventSetDoubleValueField(e, kCGMouseEventDeltaX, -dx);
+    CGEventSetDoubleValueField(e, kCGMouseEventDeltaY, -dy);
     gLast = to; gLastTime = now;
     return e;
 }
@@ -184,9 +167,8 @@ static NSImage *trackpadIcon(void) {
 @implementation App
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
-    [u registerDefaults:@{@"cursorX": @YES, @"cursorY": @YES, @"scrollV": @NO, @"scrollH": @NO, @"gestos": @YES}];
-    gCurX = [u boolForKey:@"cursorX"]; gCurY = [u boolForKey:@"cursorY"];
-    gScrV = [u boolForKey:@"scrollV"]; gScrH = [u boolForKey:@"scrollH"]; gGestures = [u boolForKey:@"gestos"];
+    [u registerDefaults:@{@"invertido": @YES}];
+    gInverted = [u boolForKey:@"invertido"];
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     self.item.button.image = trackpadIcon();
     self.item.menu = [NSMenu new];
@@ -270,14 +252,14 @@ static int selfTest(void) {
     onEvent(NULL, kCGEventLeftMouseDown, e, NULL);
     CHECK(CGEventGetLocation(e).x == 300 && CGEventGetLocation(e).y == 200);
     CFRelease(e);
+    CHECK(motion(100, 100, 1) == 1);
+    CHECK(motion(110.4, 100, 10) > 10.3);
     CGPoint o = { 100, 100 };
-    CHECK(target(o, 10, 5, YES).x == 90 && target(o, 10, 5, YES).y == 95);
-    CHECK(target(o, 10, 5, NO).x == 110 && target(o, 10, 5, NO).y == 105);
-    gCurX = NO; CHECK(target(o, 10, 5, YES).x == 110); gCurX = YES;
+    CHECK(target(o, 10, 5).x == 90 && target(o, 10, 5).y == 95);
     e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 30, -20);
-    gScrH = YES; invertScroll(e); gScrH = NO;
-    CHECK(CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1) == 30);
-    CHECK(CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis2) == 20);
+    invertScroll(e);
+    CHECK(CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1) == -30);
+    CHECK(CGEventGetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis2) == -20);
     CFRelease(e);
     return bad;
 }

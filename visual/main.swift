@@ -68,35 +68,23 @@ enum Dir: Int, CaseIterable {
 final class Model: ObservableObject {
     static let shared = Model()
     static let engineID = "local.trackpadinvertido"
-
-    @Published var rotated = false
-    @Published var naturalScroll = true
-    @Published var wanted: Dir = .right
+    @Published var rotated = true
     @Published var live: Dir?
+    private var touches = 0, saved = 0
     @Published var fingers: [Finger] = []
+    @Published var pressed = false
     @Published var engineOn = false
     @Published var connected = false
     @Published var scoreX = 0.0
     @Published var scoreY = 0.0
-    private var flipX = false, flipY = false
     private var sx = 0.0, sy = 0.0, lastMove = 0.0
     private var mark: (t: Double, f: Finger, p: NSPoint)?
-    private let own = UserDefaults.standard
 
-    var shown: Dir { live ?? wanted }
-    var systemNatural: Bool {
-        CFPreferencesCopyAppValue("com.apple.swipescrolldirection" as CFString, kCFPreferencesAnyApplication) as? Bool ?? true
-    }
-    private func pref(_ k: String) -> Bool {
-        CFPreferencesCopyAppValue(k as CFString, Self.engineID as CFString) as? Bool ?? !k.hasPrefix("scroll")
-    }
     var engines: [NSRunningApplication] { NSRunningApplication.runningApplications(withBundleIdentifier: Self.engineID) }
 
     func load() {
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        rotated = own.object(forKey: "invertido") as? Bool ?? (pref("cursorX") && pref("cursorY"))
-        flipX = pref("cursorX") != rotated; flipY = pref("cursorY") != rotated
-        naturalScroll = systemNatural != (rotated != pref("scrollV"))
+        rotated = CFPreferencesCopyAppValue("invertido" as CFString, Self.engineID as CFString) as? Bool ?? true
     }
 
     func start() {
@@ -110,14 +98,18 @@ final class Model: ObservableObject {
         let on = !engines.isEmpty
         if on != engineOn { engineOn = on; resetScores() }
         if !connected { connected = Touches.start() > 0 }
+        if touches != saved { saved = touches; UserDefaults.standard.set("lecturas \(touches), dedos \(fingers.count), hacia \(live?.name ?? "ninguna")", forKey: "medicion") }
         if live != nil, CACurrentMediaTime() - lastMove > 1.2 { live = nil }
     }
 
     func contacts(_ f: [Finger]) {
         if f.isEmpty && fingers.isEmpty { return }
+        let down = NSEvent.pressedMouseButtons & 1 == 1
+        if down != pressed { pressed = down }
         measure(f)
         fingers = f
-        guard !f.isEmpty else { sx = 0; sy = 0; return }
+        touches += 1
+        guard !f.isEmpty else { sx = 0; sy = 0; live = nil; return }
         let s = rotated ? -1.0 : 1.0, n = Double(f.count)
         sx = sx * 0.7 + 0.3 * s * f.map(\.vx).reduce(0, +) / n
         sy = sy * 0.7 + 0.3 * s * f.map(\.vy).reduce(0, +) / n
@@ -125,7 +117,7 @@ final class Model: ObservableObject {
     }
 
     private func measure(_ f: [Finger]) {
-        guard f.count == 1, engineOn else { mark = nil; return }
+        guard f.count == 1, engineOn, !pressed else { mark = nil; return }
         let now = CACurrentMediaTime(), p = NSEvent.mouseLocation
         guard let m = mark else { mark = (now, f[0], p); return }
         guard now - m.t >= 0.12 else { return }
@@ -133,7 +125,6 @@ final class Model: ObservableObject {
         let s = rotated ? -1.0 : 1.0
         scoreX = Self.update(scoreX, finger: s * (f[0].x - m.f.x), cursor: p.x - m.p.x)
         scoreY = Self.update(scoreY, finger: s * (f[0].y - m.f.y), cursor: p.y - m.p.y)
-        own.set(String(format: "horizontal %.2f, vertical %.2f", scoreX, scoreY), forKey: "medicion")
     }
     static func update(_ score: Double, finger: Double, cursor: Double) -> Double {
         guard abs(finger) > 0.012, abs(cursor) > 4 else { return score }
@@ -141,23 +132,10 @@ final class Model: ObservableObject {
     }
     private func resetScores() { scoreX = 0; scoreY = 0; mark = nil }
 
-    var wrongAxes: [String] { (scoreX < -0.5 ? ["horizontal"] : []) + (scoreY < -0.5 ? ["vertical"] : []) }
-    func fix() {
-        if scoreX < -0.5 { flipX.toggle() }
-        if scoreY < -0.5 { flipY.toggle() }
-        apply()
-    }
-
-    func choose(rotated r: Bool) { rotated = r; flipX = false; flipY = false; apply() }
-    func setNatural(_ v: Bool) { naturalScroll = v; apply() }
-
-    private func apply() {
-        let invert = naturalScroll != (systemNatural != rotated)
-        for (k, v) in ["cursorX": rotated != flipX, "cursorY": rotated != flipY, "gestos": rotated, "scrollV": invert, "scrollH": invert] {
-            CFPreferencesSetAppValue(k as CFString, v as CFBoolean, Self.engineID as CFString)
-        }
+    func toggle() {
+        rotated.toggle()
+        CFPreferencesSetAppValue("invertido" as CFString, rotated as CFBoolean, Self.engineID as CFString)
         CFPreferencesAppSynchronize(Self.engineID as CFString)
-        own.set(rotated, forKey: "invertido")
         resetScores()
         engines.forEach { $0.terminate() }
         launchEngine(tries: 20)
@@ -181,9 +159,8 @@ final class Model: ObservableObject {
 
 struct PadView: View, Animatable {
     var angle: Double
-    var dir: Dir
+    var dir: Dir?
     var fingers: [Finger]
-    var moving: Bool
     var animatableData: Double { get { angle } set { angle = newValue } }
 
     let w = 80.0, d = 57.5, thin = 5.0, thick = 20.0
@@ -233,13 +210,15 @@ struct PadView: View, Animatable {
             var edge = Path(); edge.move(to: P(-w + 5, d - 4, top(d - 4))); edge.addLine(to: P(w - 5, d - 4, top(d - 4)))
             ctx.stroke(edge, with: .color(.orange), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 
+            if let dir {
             let t = dir.angle - a
             func S(_ f: Double, _ s: Double) -> CGPoint {
                 let x = f * cos(t) - s * sin(t), y = f * sin(t) + s * cos(t)
                 return P(x, y, top(y))
             }
             ctx.fill(path([S(-34, 5), S(10, 5), S(10, 15), S(38, 0), S(10, -15), S(10, -5), S(-34, -5)]),
-                     with: .color(moving ? .green : .accentColor))
+                     with: .color(.green))
+            }
             for f in fingers {
                 let x = (f.x - 0.5) * 2 * w, y = (f.y - 0.5) * 2 * d, c = P(x, y, top(y)), r = 7 * k
                 let e = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.72, width: 2 * r, height: 1.44 * r))
@@ -250,114 +229,67 @@ struct PadView: View, Animatable {
     }
 }
 
-struct Row: Identifiable { let id: Int; let fingers: String; let icon: String; let text: String }
-
 struct ContentView: View {
     @ObservedObject var m: Model
 
-    var rows: [Row] {
-        let d = m.shown
-        let diagonal = d.rawValue % 2 == 1, vertical = d == .up || d == .down
-        let scroll = m.naturalScroll ? "El contenido se mueve hacia \(d.name)" : "La vista avanza hacia \(d.name)"
-        let swipe = diagonal ? "Sin gesto en diagonal: desliza en línea recta"
-            : d == .up ? "Mission Control" : d == .down ? "Exposé de la app" : "Cambiar de escritorio"
-        return [Row(id: 1, fingers: "1 dedo", icon: "cursorarrow", text: "El cursor va hacia \(d.name)"),
-                Row(id: 2, fingers: "2 dedos", icon: "arrow.up.and.down.and.arrow.left.and.right", text: scroll),
-                Row(id: 3, fingers: "3 o 4 dedos", icon: vertical ? "rectangle.3.group" : "rectangle.on.rectangle", text: swipe)]
+    var action: String {
+        guard let d = m.live, !m.fingers.isEmpty else { return "—" }
+        if m.pressed { return "Arrastrar" }
+        if m.fingers.count == 1 { return "Mover el cursor" }
+        if m.fingers.count == 2 { return "Scroll" }
+        if d.rawValue % 2 == 1 { return "Sin gesto en diagonal" }
+        return d == .up ? "Mission Control" : d == .down ? "Exposé de la app" : "Cambiar de escritorio"
     }
 
     var status: (String, Color, String) {
         if !m.engineOn { return ("xmark.circle.fill", .red, "La utilidad que invierte el cursor está cerrada.") }
-        if m.wrongAxes.count == 2 { return ("exclamationmark.triangle.fill", .red,
-            "El cursor va al revés: falta el permiso. En Accesibilidad, quita TrackpadInvertido con “−” y agrégala con “+”.") }
-        if !m.wrongAxes.isEmpty { return ("exclamationmark.triangle.fill", .red,
-            "El cursor va al revés en \(m.wrongAxes[0]).") }
-        if m.scoreX > 0.5 && m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Funciona: el cursor sigue a tu dedo en los dos ejes.") }
-        if m.scoreX > 0.5 { return ("hand.point.up.left", .secondary, "Horizontal bien. Ahora mueve un dedo arriba y abajo.") }
-        if m.scoreY > 0.5 { return ("hand.point.up.left", .secondary, "Vertical bien. Ahora mueve un dedo a los lados.") }
+        if m.scoreX < -0.5 && m.scoreY < -0.5 { return ("exclamationmark.triangle.fill", .red, m.rotated
+            ? "El cursor va al revés. Renueva el permiso: quita TrackpadInvertido con “−” y agrégala con “+”."
+            : "El cursor va al revés. Si tienes el USB hacia ti, haz clic en el trackpad.") }
+        if m.scoreX > 0.5 || m.scoreY > 0.5 { return ("checkmark.circle.fill", .green, "Funciona: el cursor sigue a tu dedo.") }
         if !m.connected { return ("questionmark.circle", .secondary, "No encuentro el Magic Trackpad. Enciéndelo o vuelve a conectarlo.") }
-        return ("hand.point.up.left", .secondary, "Mueve un dedo en el Magic Trackpad para comprobar la dirección.")
+        return ("hand.point.up.left", .secondary, "Mueve un dedo en el Magic Trackpad para comprobarlo.")
     }
 
-    func orientation(_ title: String, _ sub: String, _ r: Bool) -> some View {
-        Button { withAnimation(.easeInOut(duration: 0.7)) { m.choose(rotated: r) } } label: {
-            HStack(spacing: 10) {
-                PadView(angle: r ? 180 : 0, dir: .up, fingers: [], moving: false).frame(width: 74, height: 58)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(sub).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(8).frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 10).fill(m.rotated == r ? Color.accentColor.opacity(0.15) : Color.gray.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(m.rotated == r ? Color.accentColor : .clear, lineWidth: 2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(m.rotated == r ? .isSelected : [])
-    }
+    func change() { withAnimation(.easeInOut(duration: 0.7)) { m.toggle() } }
 
-    func arrow(_ d: Dir) -> some View {
-        Button { m.wanted = d; m.live = nil } label: {
-            Image(systemName: d.icon).font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 36)
-                .foregroundStyle(m.shown == d ? .white : .primary)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(m.shown == d ? (m.live != nil ? Color.green : .accentColor) : Color.gray.opacity(0.12)))
-                .contentShape(Rectangle())
+    func datum(_ name: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .buttonStyle(.plain).accessibilityLabel(Text(d.name))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(spacing: 8) {
-                Text(m.live != nil ? "Te mueves hacia \(m.shown.name)" : "Para ir hacia \(m.shown.name)")
-                    .font(.title2.bold())
-                PadView(angle: m.rotated ? 180 : 0, dir: m.shown, fingers: m.fingers, moving: m.live != nil)
-                    .frame(width: 440, height: 350)
-                Text(m.rotated ? "Lado del USB, hacia ti" : "Lado delgado, hacia ti").font(.callout).foregroundStyle(.secondary)
-                let s = status
-                HStack(spacing: 8) {
-                    Image(systemName: s.0).foregroundStyle(s.1)
-                    Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    if !m.engineOn { Button("Abrir") { m.launchEngine(tries: 0) } }
-                    else if !m.wrongAxes.isEmpty {
-                        if m.wrongAxes.count == 2 { Button("Abrir Accesibilidad") { m.openAccessibility() } }
-                        else { Button("Corregir") { m.fix() } }
-                    }
-                }
-                .frame(width: 440, height: 48)
+        VStack(spacing: 10) {
+            Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
+            Text(m.rotated ? "Invertido: USB hacia ti" : "Normal: USB hacia el fondo").font(.callout).foregroundStyle(.secondary)
+            PadView(angle: m.rotated ? 180 : 0, dir: m.live, fingers: m.fingers)
+                .frame(width: 460, height: 350)
+                .contentShape(Rectangle())
+                .onTapGesture { change() }
+                .help("Haz clic para cambiar a \(m.rotated ? "Normal" : "Invertido")")
+                .accessibilityElement()
+                .accessibilityLabel(Text("Trackpad en posición \(m.rotated ? "invertida" : "normal"). Pulsa para cambiar."))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { change() }
+            HStack {
+                datum("Dirección", m.live.map { $0.name.prefix(1).uppercased() + $0.name.dropFirst() } ?? "—")
+                datum("Dedos", m.fingers.isEmpty ? "—" : "\(m.fingers.count)")
+                datum("Acción", action)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Cómo tienes el trackpad").font(.headline)
-                orientation("Normal", "USB hacia el fondo", false)
-                orientation("Invertido", "USB hacia ti", true)
-                Toggle("Scroll natural", isOn: Binding(get: { m.naturalScroll }, set: { m.setNatural($0) }))
-                Divider()
-                Text("Hacia dónde quieres ir").font(.headline)
-                VStack(spacing: 5) {
-                    HStack(spacing: 5) { arrow(.upLeft); arrow(.up); arrow(.upRight) }
-                    HStack(spacing: 5) { arrow(.left); Color.clear.frame(width: 42, height: 36); arrow(.right) }
-                    HStack(spacing: 5) { arrow(.downLeft); arrow(.down); arrow(.downRight) }
-                }
-                .frame(maxWidth: .infinity)
-                ForEach(rows) { r in
-                    let on = m.live != nil && min(m.fingers.count, 3) == r.id
-                    HStack(spacing: 8) {
-                        Image(systemName: r.icon).frame(width: 22)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(r.fingers).font(.caption).foregroundStyle(.secondary)
-                            Text(r.text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.green.opacity(0.25) : .clear))
-                }
+            let s = status
+            HStack(spacing: 8) {
+                Image(systemName: s.0).foregroundStyle(s.1)
+                Text(s.2).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if !m.engineOn { Button("Abrir") { m.launchEngine(tries: 0) } }
+                else if m.rotated && m.scoreX < -0.5 && m.scoreY < -0.5 { Button("Abrir Accesibilidad") { m.openAccessibility() } }
             }
-            .frame(width: 290)
+            .frame(height: 40)
         }
+        .frame(width: 500)
         .padding(20)
     }
 }
@@ -380,13 +312,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
 }
 
 @MainActor func snapshot(_ dirPath: String) {
-    let cases: [(String, Bool, Dir, Dir?, [Finger])] = [
-        ("normal", false, .right, nil, []),
-        ("invertido", true, .right, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
-    for (name, rot, want, live, f) in cases {
-        let m = Model(); m.rotated = rot; m.wanted = want; m.live = live; m.fingers = f; m.engineOn = true; m.connected = true; m.scoreX = rot ? -0.8 : 0.9; m.scoreY = rot ? -0.8 : 0.9
+    let cases: [(String, Bool, Dir?, [Finger])] = [
+        ("normal", false, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+    for (name, rot, live, f) in cases {
+        let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = true
+        m.scoreX = f.isEmpty ? 0 : 1
         let r = ImageRenderer(content: ContentView(m: m).background(Color(nsColor: .windowBackgroundColor)))
-        r.scale = 1.5
+        r.scale = 1
         if let c = r.cgImage, let d = NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:]) {
             try? d.write(to: URL(fileURLWithPath: dirPath + "/\(name).png"))
         }
@@ -404,7 +336,7 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
     MainActor.assumeIsolated { snapshot(CommandLine.arguments[2]) }
 } else if CommandLine.arguments.last == "--probe" {
     let m = Model(); m.load()
-    print("trackpads externos: \(Touches.start()), invertido: \(m.rotated), scroll natural: \(m.naturalScroll), motor abierto: \(!m.engines.isEmpty)")
+    print("trackpads externos: \(Touches.start()), invertido: \(m.rotated), motor abierto: \(!m.engines.isEmpty)")
 } else {
     let delegate = Delegate()
     app.delegate = delegate
