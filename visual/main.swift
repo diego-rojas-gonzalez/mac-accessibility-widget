@@ -70,6 +70,9 @@ final class Model: ObservableObject {
     static let engineID = "local.trackpadinvertido"
     @Published var rotated = true
     @Published var live: Dir?
+    @Published var tilt = 0.0
+    @Published var hinting = false
+    private var lastUse = CACurrentMediaTime(), lastHint = 0.0
     private var touches = 0, saved = 0
     @Published var fingers: [Finger] = []
     @Published var pressed = false
@@ -99,11 +102,30 @@ final class Model: ObservableObject {
         if on != engineOn { engineOn = on; resetScores() }
         if !connected { connected = Touches.start() > 0 }
         if touches != saved { saved = touches; UserDefaults.standard.set("lecturas \(touches), dedos \(fingers.count), hacia \(live?.name ?? "ninguna")", forKey: "medicion") }
+        let now = CACurrentMediaTime()
+        if now - lastUse > 8, now - lastHint > 20, windowVisible() { hint() }
         if live != nil, CACurrentMediaTime() - lastMove > 1.2 { live = nil }
+    }
+
+    private func hint() {
+        lastHint = CACurrentMediaTime()
+        withAnimation { hinting = true }
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            withAnimation(.easeInOut(duration: 0.7)) { tilt = 28 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.45)) { self.tilt = 0 }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { withAnimation { self.hinting = false } }
+    }
+    private func used() {
+        lastUse = CACurrentMediaTime()
+        if hinting { hinting = false }
     }
 
     func contacts(_ f: [Finger]) {
         if f.isEmpty && fingers.isEmpty { return }
+        used()
         let down = NSEvent.pressedMouseButtons & 1 == 1
         if down != pressed { pressed = down }
         measure(f)
@@ -133,6 +155,7 @@ final class Model: ObservableObject {
     private func resetScores() { scoreX = 0; scoreY = 0; mark = nil }
 
     func toggle() {
+        used(); tilt = 0
         rotated.toggle()
         CFPreferencesSetAppValue("invertido" as CFString, rotated as CFBoolean, Self.engineID as CFString)
         CFPreferencesAppSynchronize(Self.engineID as CFString)
@@ -156,6 +179,8 @@ final class Model: ObservableObject {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 }
+
+func windowVisible() -> Bool { NSApp.windows.contains { $0.occlusionState.contains(.visible) && $0.canBecomeKey } }
 
 struct PadView: View, Animatable {
     var angle: Double
@@ -265,8 +290,15 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 10) {
             Text(m.live.map { "Te mueves hacia \($0.name)" } ?? (m.rotated ? "Invertido" : "Normal")).font(.title2.bold())
-            Text(m.rotated ? "Invertido: USB hacia ti" : "Normal: USB hacia el fondo").font(.callout).foregroundStyle(.secondary)
-            PadView(angle: m.rotated ? 180 : 0, dir: m.live, fingers: m.fingers)
+            Group {
+                if m.hinting {
+                    Label("Haz clic en el trackpad para girarlo", systemImage: "hand.tap.fill").foregroundStyle(Color.accentColor)
+                } else {
+                    Text(m.rotated ? "Invertido: USB hacia ti" : "Normal: USB hacia el fondo").foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout).frame(height: 20)
+            PadView(angle: (m.rotated ? 180 : 0) + m.tilt, dir: m.live, fingers: m.fingers)
                 .frame(width: 460, height: 350)
                 .contentShape(Rectangle())
                 .onTapGesture { change() }
@@ -316,9 +348,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
 @MainActor func snapshot(_ dirPath: String) {
     let cases: [(String, Bool, Dir?, [Finger])] = [
-        ("normal", false, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
+        ("normal", false, nil, []), ("ayuda", true, nil, []), ("invertido", true, .upRight, [Finger(x: 0.2, y: 0.2, vx: 0, vy: 0)])]
     for (name, rot, live, f) in cases {
         let m = Model(); m.rotated = rot; m.live = live; m.fingers = f; m.engineOn = true; m.connected = true
+        if name == "ayuda" { m.hinting = true; m.tilt = 28 }
         m.scoreX = f.isEmpty ? 0 : 1
         let r = ImageRenderer(content: ContentView(m: m).background(Color(nsColor: .windowBackgroundColor)))
         r.scale = 1
