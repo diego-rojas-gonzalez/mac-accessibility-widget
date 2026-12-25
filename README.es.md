@@ -26,18 +26,29 @@ Si giras un Magic Trackpad 180°, con el puerto USB hacia ti, macOS mueve todo a
 
 Necesitas macOS 14 o posterior, un Mac con Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`).
 
-1. Descarga y compila:
+```bash
+git clone https://github.com/diego-rojas-gonzalez/mac-accessibility-widget.git
+cd mac-accessibility-widget
+./install.sh
+```
 
-   ```bash
-   git clone https://github.com/diego-rojas-gonzalez/mac-accessibility-widget.git
-   cd mac-accessibility-widget
-   ./build.sh && ./visual/build.sh && open TrackpadInverter.app
-   ```
+Compila la app, la deja en `~/Applications`, la abre y agrega el comando `trackpad` en `~/.local/bin`. No pide contraseña de administrador. Para actualizar, vuelve a ejecutarlo.
 
-2. Haz clic en el icono de la barra para abrir la ventana. Con clic derecho puedes salir.
+Haz clic en el icono de la barra para abrir la ventana. Con clic derecho puedes salir.
+
+### El comando `trackpad`
+
+| Comando | Qué hace |
+|---|---|
+| `trackpad on` | Invierte el trackpad (USB hacia ti) |
+| `trackpad off` | Vuelve a normal (USB hacia el fondo) |
+| `trackpad status` | Muestra el modo, el trackpad y el permiso |
+| `trackpad setup` | Revisa el permiso y lo pide solo si tu trackpad lo necesita |
+| `trackpad login on` / `off` | Abre la app al iniciar sesión, o no |
+| `trackpad uninstall` | Devuelve el trackpad a normal y quita la app, sus ajustes y su permiso |
 
 > [!NOTE]
-> El Magic Trackpad con USB-C no necesita ningún permiso. Si un modelo no puede girar su propia superficie tras varios intentos, la app pide el de **Accesibilidad** en Ajustes del Sistema > Privacidad y seguridad, y el icono de la barra se ve atenuado hasta que lo activas. En ese caso, quítala con «−» y vuelve a agregarla cada vez que la recompiles.
+> El Magic Trackpad con USB-C no necesita ningún permiso. Si un modelo no puede girar su propia superficie tras varios intentos, la app necesita el de **Accesibilidad**, y el icono de la barra se ve atenuado hasta que lo tiene. Solo puedes darlo tú: `trackpad setup` abre el lugar exacto en Ajustes del Sistema. Repítelo después de cada actualización.
 
 ## Cómo funciona
 
@@ -65,7 +76,7 @@ La app no escucha el teclado y el código no hace conexiones de red. Solo guarda
 
 - Usa funciones de macOS no documentadas por Apple para reconocer el trackpad, leer los dedos y girar su superficie. Una actualización del sistema podría romperlas.
 - Solo se ha probado con el Magic Trackpad USB-C por Bluetooth.
-- No se abre sola al iniciar sesión.
+- No se abre al iniciar sesión, salvo que ejecutes `trackpad login on`.
 
 ## Colaborar
 
@@ -74,11 +85,13 @@ Los issues y pull requests son bienvenidos. Ayuda mucho saber cómo funciona en 
 | Ruta | Qué es |
 |---|---|
 | `main.m` | **TrackpadInverter**, la app de la barra que invierte los movimientos |
+| `command.m` | El comando `trackpad` |
+| `install.sh` | Compila e instala todo |
 | `visual/main.swift` | **Mac Accessibility Widget**, la ventana |
 | `es.lproj`, `visual/es.lproj` | Traducciones al español; el inglés está en el código |
 | `diagnostics/record.c` | Grabador de la posición del cursor, para buscar saltos |
 
-Antes de enviar un cambio, compila las dos apps y corre sus pruebas. La primera necesita un Magic Trackpad conectado:
+Antes de enviar un cambio, compila las dos apps (`./build.sh && ./visual/build.sh`) y corre sus pruebas. La primera necesita un Magic Trackpad conectado:
 
 ```bash
 ./TrackpadInverter.app/Contents/MacOS/TrackpadInverter --test

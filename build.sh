@@ -20,5 +20,5 @@ cat > $A/Contents/Info.plist <<'P'
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
-clang -fobjc-arc -O2 -Wall main.m -o $A/Contents/MacOS/TrackpadInverter -framework Cocoa -framework ApplicationServices -framework IOKit
+clang -fobjc-arc -O2 -Wall main.m command.m -o $A/Contents/MacOS/TrackpadInverter -framework Cocoa -framework ApplicationServices -framework IOKit
 codesign --force --sign - $A
